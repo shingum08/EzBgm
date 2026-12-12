@@ -84,6 +84,7 @@ const SongSketch = (() => {
     citypop: { name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
     dance:   { name: '댄스 팝', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
     newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.35, center: 72 },
+    rpg:     { name: '감성 게임 OST', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
     ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.6, center: 74 }
   };
   const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -96,7 +97,9 @@ const SongSketch = (() => {
   function parsePrompt(text, base) {
     const t = (text || '').toLowerCase(), o = Object.assign({}, base || {});
     const has = (...ws) => ws.some(w => t.includes(w));
-    if (has('앰비언트', 'ambient', '명상', 'meditation', '몽환')) o.genre = 'ambient';
+    /* 2000년대 온라인게임·RPG BGM 감성(아련·밝음·몽롱): 피아노 분산화음 + 현악 + 바이올린, 인트로부터 드럼 */
+    if (has('게임 ost', '게임ost', '게임 음악', 'rpg', '알피지', 'mmorpg', '판타지', '테일즈위버', '메이플', '라그나로크', '아련', '추억', '노스탤', 'nostalg', '향수')) o.genre = 'rpg';
+    else if (has('앰비언트', 'ambient', '명상', 'meditation', '몽환', '몽롱')) o.genre = 'ambient';
     else if (has('뉴에이지', 'new age', 'newage', '피아노 솔로', 'piano solo', '잔잔', '이루마')) o.genre = 'newage';
     else if (has('시티팝', 'city pop', 'citypop', '펑키', 'funky', '레트로')) o.genre = 'citypop';
     else if (has('댄스', 'dance', 'edm', '클럽', '신나', 'upbeat', '케이팝', 'k-pop', 'kpop')) o.genre = 'dance';
@@ -109,6 +112,8 @@ const SongSketch = (() => {
     if (has('짧', 'short', '루프', 'loop', 'bgm', '게임', 'game', '레퍼런스')) o.length = 'short';
     if (has('풀버전', '완곡', 'full', '전체')) o.length = 'full';
     if (has('전조', 'key change', '키 체인지', '키체인지')) o.keyChange = true;
+    if (has('인트로 드럼', '인트로부터 드럼', '인트로에도 드럼', '드럼 인트로', '처음부터 드럼')) o.introDrums = true;
+    if (has('인트로 드럼 없', '드럼 없이 시작')) o.introDrums = false;
     if (has('재즈', 'jazz', '반음계', '크로매틱', 'chromatic')) o.melody = 'stats';   /* 재즈풍이면 실측 분포 멜로디(경과음·반음 허용) */
     /* 참고 자료: 일본·중국을 말하면 그쪽 중심, 한국·케이팝이면 한국 중심(기본값) */
     if (has('일본', '제이팝', 'j-pop', 'jpop', 'j pop', '애니', 'anime', '시부야')) o.ref = 'jp';
@@ -221,6 +226,22 @@ const SongSketch = (() => {
         o.bass = (harm === 'drone') ? null : o.bass; return o; });
       const span = harm === 'drone' ? 4 : 2;   /* 반마디 토큰 → 1마디(뉴에이지)·2마디(앰비언트) 단위로 느리게 */
       t = t.map((c, i) => (harm === 'airy' && r() < 0.3) ? c : t[i - (i % span)]);
+    }
+    if (harm === 'emo') {
+      /* 아련한 화성(규칙): I→add9, IV→M7·add9, vi→m7, 연속 V의 앞쪽→sus4(4→3 해결), iii 다음 vi면 iii→III7(부속 딸림),
+         I·V로 가는 IV 두 칸의 뒤쪽→iv(빌려온 단조 IV) */
+      t = t.map((c, i) => {
+        const o = Object.assign({}, c), nx = t[i + 1];
+        if (c.q === 'M' && c.deg === 0 && r() < 0.4) o.q = 'add9';
+        else if (c.q === 'M' && c.deg === 5) { const x = r(); if (x < 0.35) o.q = 'M7'; else if (x < 0.5) o.q = 'add9'; }
+        else if (c.q === 'm' && c.deg === 9 && r() < 0.3) o.q = 'm7';
+        else if (c.q === 'M' && c.deg === 7 && nx && nx.deg === 7 && nx.q === 'M' && (i % 2 === 0) && r() < 0.4) o.q = 'sus4';
+        else if (c.q === 'm' && c.deg === 4 && nx && nx.deg === 9 && r() < 0.4) { o.q = '7'; o.bass = null; }
+        return o;
+      });
+      t = t.map((c, i) => { const pv = t[i - 1], nx = t[i + 1];
+        if (c.deg === 5 && pv && pv.deg === 5 && (i % 2 === 1) && nx && (nx.deg === 0 || nx.deg === 7) && r() < 0.3) return Object.assign({}, c, { q: 'm', bass: null });
+        return c; });
     }
     if (harm === 'loop') { const L = Math.min(8, t.length); t = t.map((c, i) => t[(i % L) - ((i % L) % 2)]); }
     return t;
@@ -478,9 +499,11 @@ const SongSketch = (() => {
     }
     /* 드럼 */
     if (G.drums) for (const s of song.secs) for (let k = 0; k < s.n; k++) {
-      const bt = (s.b0 + k) * 16, e = s.energy, lastBar = k === s.n - 1;
-      const D = (t, n, vel) => T.drums.push({ t: bt + t, d: 1, n, v: vel });
-      if (s.role === 'intro' && G.drums !== 'dance') { if (e > 0.25 && k === s.n - 1) for (const t of [12, 13, 14, 15]) D(t, 'snare', 0.25 + (t - 12) * 0.08); continue; }
+      const introD = s.role === 'intro' && song.introDrums && G.drums !== 'dance';
+      const bt = (s.b0 + k) * 16, e = introD ? Math.max(0.5, s.energy) : s.energy, lastBar = k === s.n - 1;
+      const D = (t, n, vel) => T.drums.push({ t: bt + t, d: 1, n, v: introD ? vel * 0.75 : vel });
+      /* 인트로 드럼: 장르 기본값(감성 게임 OST·댄스) 또는 introDrums 옵션이면 인트로에서도 부드럽게(에너지 0.5, 세기 ×0.75) 친다 */
+      if (s.role === 'intro' && G.drums !== 'dance' && !song.introDrums) { if (e > 0.25 && k === s.n - 1) for (const t of [12, 13, 14, 15]) D(t, 'snare', 0.25 + (t - 12) * 0.08); continue; }
       if (s.role === 'outro' && k > 0) continue;
       if (k === 0 && (s.role === 'chorus' || s.role === 'bridge')) D(0, 'crash', 0.5);
       if (G.drums === 'ballad') {
@@ -491,6 +514,11 @@ const SongSketch = (() => {
         D(0, 'kick', 0.7); D(8, 'kick', 0.6); if (e > 0.6) D(6, 'kick', 0.45);
         D(4, 'snare', 0.6); D(12, 'snare', 0.62);
         const step = e > 0.85 ? 1 : 2; for (let t = 0; t < 16; t += step) D(t, 'hat', t % 4 === 0 ? 0.3 : 0.18);
+      } else if (G.drums === 'ost') {
+        /* 감성 게임 OST(규칙): 낮은 에너지는 킥 1·3박 + 림 2·4박 + 8분 하이햇, 높으면 스네어·8분 뒤 킥, 후렴은 16분 하이햇 */
+        if (e < 0.55) { D(0, 'kick', 0.55); D(8, 'kick', 0.48); D(4, 'rim', 0.32); D(12, 'rim', 0.34); for (let t = 0; t < 16; t += 2) D(t, 'hat', t % 4 === 0 ? 0.22 : 0.14); }
+        else { D(0, 'kick', 0.66); D(6, 'kick', 0.4); D(8, 'kick', 0.58); if (e > 0.8) D(14, 'kick', 0.38); D(4, 'snare', 0.56); D(12, 'snare', 0.6);
+          const step = e > 0.8 ? 1 : 2; for (let t = 0; t < 16; t += step) D(t, 'hat', t % 4 === 0 ? 0.26 : (t % 2 ? 0.1 : 0.17)); }
       } else if (G.drums === 'citypop') {
         D(0, 'kick', 0.68); D(7, 'kick', 0.45); D(10, 'kick', 0.55); D(4, 'snare', 0.6); D(12, 'snare', 0.62); D(15, 'snare', 0.15);
         for (let t = 0; t < 16; t++) D(t, 'hat', t % 4 === 0 ? 0.28 : (t % 2 ? 0.1 : 0.18));
@@ -566,6 +594,7 @@ const SongSketch = (() => {
     const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
     const M = makeMelodyModel(G, strict);
     const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL };
+    song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.introDrums;   /* 인트로 드럼: 옵션 > 장르 기본값 */
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
     /* 후렴(B)부터 작곡 → 훅을 먼저 정한다 */
     const order = [...new Set(form.secs.filter(s => s.role !== 'intro' && s.role !== 'outro' && s.role !== 'inst').map(s => s.L))].sort((a, b) => (a === H.chorusL ? -1 : b === H.chorusL ? 1 : 0));
@@ -644,7 +673,7 @@ const SongSketch = (() => {
   }
 
   /* ── 내보내기: MIDI (SMF 1) ── */
-  const GM = { flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
+  const GM = { violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
   function toMidi(song) {
     const PPQ = 480, T16 = PPQ / 4;
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };

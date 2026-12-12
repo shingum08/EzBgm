@@ -19,7 +19,8 @@ const Playback = (() => {
     sawlead: { font: 'FluidR3_GM', inst: 'lead_2_sawtooth', lo: 48, hi: 96 },
     squarelead: { font: 'FluidR3_GM', inst: 'lead_1_square', lo: 48, hi: 96 },
     celesta: { font: 'FluidR3_GM', inst: 'celesta', lo: 60, hi: 100 },
-    vibes: { font: 'FluidR3_GM', inst: 'vibraphone', lo: 52, hi: 92 }
+    vibes: { font: 'FluidR3_GM', inst: 'vibraphone', lo: 52, hi: 92 },
+    violin: { font: 'FluidR3_GM', inst: 'violin', lo: 55, hi: 100 }
   };
   /* 장르 → 트랙별 음원(샘플 이름 · 신스 대체 이름) */
   const SOUND = {
@@ -28,6 +29,7 @@ const Playback = (() => {
     citypop: { melody: ['alto', 'square'], keys: ['epiano', 'epiano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
     newage:  { melody: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
+    rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
     ambient: { melody: ['celesta', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
