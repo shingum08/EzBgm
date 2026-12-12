@@ -109,6 +109,7 @@ const SongSketch = (() => {
     if (has('짧', 'short', '루프', 'loop', 'bgm', '게임', 'game', '레퍼런스')) o.length = 'short';
     if (has('풀버전', '완곡', 'full', '전체')) o.length = 'full';
     if (has('전조', 'key change', '키 체인지', '키체인지')) o.keyChange = true;
+    if (has('재즈', 'jazz', '반음계', '크로매틱', 'chromatic')) o.melody = 'stats';   /* 재즈풍이면 실측 분포 멜로디(경과음·반음 허용) */
     /* 참고 자료: 일본·중국을 말하면 그쪽 중심, 한국·케이팝이면 한국 중심(기본값) */
     if (has('일본', '제이팝', 'j-pop', 'jpop', 'j pop', '애니', 'anime', '시부야')) o.ref = 'jp';
     else if (has('중국', '씨팝', 'c-pop', 'cpop', '만다린', 'mandopop')) o.ref = 'cn';
@@ -301,7 +302,8 @@ const SongSketch = (() => {
     return den > 0 ? num / den : MEL_CAL.cn[k];
   }
   function statW(obj) { const o = {}; let s = 0; for (const k in obj) s += obj[k]; for (const k in obj) o[k] = obj[k] / s; return o; }
-  function makeMelodyModel(G) {
+  const SCALE = new Set([0, 2, 4, 5, 7, 9, 11]);   /* 나란한조 장조 기준 온음계(자연단음계와 같은 음들) */
+  function makeMelodyModel(G, strict) {
     const st = S(), cnR = st.cnRepeat, R = st.repeat;
     /* 반복 확률은 중국(POP909)에 맞춰 보정한 값을 섞인 실측의 비율만큼 조정한다 */
     const ratio = (a, b) => (a && b ? a / b : 1);
@@ -311,7 +313,11 @@ const SongSketch = (() => {
       varyBar: clamp(0.32 * ratio(1 - R.same_letter_bar_exact, 1 - cnR.same_letter_bar_exact), 0.15, 0.5),
       varyLast: clamp(R.same_letter_last_bar_changed || 0.59, 0.3, 0.8),
       /* 반음 진행·같은 음 반복: 실측 비율에 맞추는 보정 계수(중국 기준 보정값 × 섞인 실측/중국 실측) */
-      semiBoost: melCal(st, 'semi'), repW: melCal(st, 'rep'), ctOn: melCal(st, 'ctOn'), ctOff: melCal(st, 'ctOff'),
+      strict,
+      /* 코드톤 모드: 코드톤끼리는 3~5반음 간격이 많아 실측 음정 분포(2도 위주)를 그대로 쓰면 같은 음 반복이 40%를 넘는다.
+         음정 가중 지수를 낮추고 같은 음 가중을 줄여 실측 같은 음 반복(약 23%)에 맞춘다(규칙, tools/test.js로 측정) */
+      semiBoost: strict ? 1 : melCal(st, 'semi'), repW: strict ? 0.25 : melCal(st, 'rep'), ivExp: strict ? 0.6 : 0.85,
+      ctOn: melCal(st, 'ctOn'), ctOff: melCal(st, 'ctOff'),
       ivW: statW(st.interval), degS: statW(st.degree_strong), degW: statW(st.degree_weak), fin: statW(st.phrase_final_degree),
       first: Object.entries(st.phrase_first_onset16).map(([k, v]) => [+k, v]),
       /* 마디 리듬 어휘: 상위 패턴만 담았으므로(꼬리의 촘촘한 패턴 누락) 가중치를 기울여 평균 음 수를 실측 마디당 음 수에 맞춘다.
@@ -357,7 +363,7 @@ const SongSketch = (() => {
     const { lo, hi, center, top } = regs;
     const cap = sec.role === 'chorus' ? top : sec.role === 'bridge' ? top - 1 : top - 3;
     const goal = t => { const x = clamp(t / (n * 16), 0, 1); const arch = Math.sin(Math.PI * Math.min(1, x * 1.15)); return center - 1.5 + 3.5 * arch + (sec.role === 'chorus' && x > 0.4 && x < 0.8 ? 2 : 0); };
-    let prev = prevPitch;
+    let prev = prevPitch, prevNCT = false;
     const byBar = {};
     notes.forEach((nt, i) => {
       const c = chordsAt(Math.max(0, nt.t)), ct = chordTones(c);
@@ -374,21 +380,35 @@ const SongSketch = (() => {
         if (mode !== 'free' && j > 0 && srcNotes[j] && srcNotes[j - 1] && srcNotes[j].p !== undefined && prev !== null) ref = { mode, d: srcNotes[j].p - srcNotes[j - 1].p };
       }
       const cands = [];
+      /* 코드톤 모드(규칙): 코드 밖 음은 박자 사이(16분 위치가 4의 배수 아님)의 8분음표 이하 + 온음계 + 앞 음(코드톤)에서 2반음 이내일 때만.
+         코드 밖 음 다음 음은 2반음 이내의 코드톤으로 풀린다(경과음·이웃음) */
+      const nctSlot = M.strict && !strong && !isLast && nt.t % 4 !== 0 && nt.d <= 2 && prev !== null && !prevNCT;
       for (let m = lo; m <= Math.min(hi, cap); m++) {
         const rel = mod12(m - keyRef), isCT = ct.includes(rel);
+        if (M.strict) {
+          if (prevNCT) { if (!isCT || Math.abs(m - prev) > 2) continue; }
+          else if (!isCT && !(nctSlot && SCALE.has(rel) && Math.abs(m - prev) >= 1 && Math.abs(m - prev) <= 2)) continue;
+        }
         let w = (strong ? M.degS : M.degW)[rel] || 0.0005;
+        if (M.strict && !isCT) w *= 0.35;
         if (strong) w *= isCT ? M.ctOn : M.ctOff;   /* 실측 강박 코드톤: 중국 77% · 일본 64% */
         if (prev !== null) {
           const d = clamp(m - prev, -12, 12);
           if (Math.abs(m - prev) > 12) continue;
-          w *= Math.pow((M.ivW[d] || 0.0003), 0.85) * (d === 0 ? M.repW : 1) * (d === 1 || d === -1 ? M.semiBoost : 1);
+          w *= Math.pow((M.ivW[d] || 0.0003), M.ivExp) * (d === 0 ? M.repW : 1) * (d === 1 || d === -1 ? M.semiBoost : 1);
           if (ref) { const want = ref.d; if (ref.mode === 'iv') w *= (d === want ? 40 : 0.25); else w *= (Math.sign(d) === Math.sign(want) ? 4 : 0.4); }
         }
         const g = goal(Math.max(0, nt.t)); w *= Math.exp(-((m - g) * (m - g)) / (2 * 4.2 * 4.2));
         if (isLast) { if (!isCT) continue; w *= (M.fin[rel] || 0.01) * 6; }
         if (w > 0) cands.push([m, w]);
       }
-      const m = cands.length ? pickW(r, cands) : (prev === null ? center : prev);
+      let m;
+      if (cands.length) m = pickW(r, cands);
+      else { /* 코드톤 모드에서 후보가 없으면 앞 음에 가장 가까운 코드톤 */
+        const base = prev === null ? Math.round(goal(Math.max(0, nt.t))) : prev; m = base;
+        for (let dd = 0; dd <= 7; dd++) { if (ct.includes(mod12(base - dd - keyRef))) { m = base - dd; break; } if (ct.includes(mod12(base + dd - keyRef))) { m = base + dd; break; } }
+      }
+      prevNCT = M.strict && !ct.includes(mod12(m - keyRef));
       nt.p = m; prev = m;
     });
     return notes;
@@ -487,6 +507,36 @@ const SongSketch = (() => {
   }
 
   /* ── 곡 생성 ── */
+  /* ── 코드톤 마무리 검사(규칙): 조립된 멜로디를 실제 코드(전조 반영)에 대고 다시 본다.
+     ① 코드 밖 음은 박자 사이 · 8분음표 이하 · 온음계 · 앞뒤 음이 2반음 이내 코드톤일 때만 남기고(경과음·이웃음), 나머지는 가까운 코드톤으로 옮긴다.
+     ② 코드가 바뀌는 지점을 2칸 이상 넘어가는 음이 새 코드의 코드톤이 아니면 바뀌는 지점에서 자른다. */
+  function fitMelodyToChords(song, melody) {
+    const chords = song.chords;
+    const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
+    const kr = ch => song.keyRef + (ch.sec.shift || 0);
+    const pcs = ch => chordTones(ch.c).map(x => mod12(x + kr(ch)));
+    const isCT = nt => pcs(at(nt.t)).includes(mod12(nt.p));
+    let moved = 0, cut = 0;
+    for (let pass = 0; pass < 2; pass++) {
+      for (let i = 0; i < melody.length; i++) {
+        const nt = melody[i], ch = at(nt.t);
+        if (!isCT(nt)) {
+          const pv = melody[i - 1], nx = melody[i + 1];
+          const near = (a, b) => a && b && Math.abs(a.p - b.p) >= 1 && Math.abs(a.p - b.p) <= 2 && b.t - (a.t + a.d) < 4;
+          const passing = nt.t % 4 !== 0 && nt.d <= 2 && SCALE.has(mod12(nt.p - kr(ch))) && pv && nx && near(pv, nt) && near(nt, nx) && isCT(pv) && isCT(nx);
+          if (!passing) {
+            const ct = pcs(ch); let best = nt.p, bs = Infinity;
+            for (let m = nt.p - 6; m <= nt.p + 6; m++) if (ct.includes(mod12(m))) { const sc = Math.abs(m - nt.p) + (pv ? 0.3 * Math.abs(m - pv.p) : 0) + (m === (pv && pv.p) ? 0.4 : 0); if (sc < bs) { bs = sc; best = m; } }
+            if (best !== nt.p) { nt.p = best; moved++; }
+          }
+        }
+        /* 코드 경계 넘김 */
+        const nxt = chords.find(c => c.t > nt.t && c.t < nt.t + nt.d);
+        if (nxt && nt.t + nt.d - nxt.t >= 2 && !pcs(nxt).includes(mod12(nt.p)) && nxt.t - nt.t >= 1) { nt.d = nxt.t - nt.t; cut++; }
+      }
+    }
+    return { moved, cut };
+  }
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
     const refKey = typeof opts.ref === 'object' && opts.ref ? 'custom' : (REFS[opts.ref] ? opts.ref : 'kr');
@@ -513,7 +563,8 @@ const SongSketch = (() => {
     /* 음역: 실측 곡 음역 중앙값 17반음, 후렴은 벌스보다 +3 */
     const C0 = G.center + mod12(keyRef - G.center + 12) - (mod12(keyRef - G.center + 12) > 6 ? 12 : 0);
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
-    const M = makeMelodyModel(G);
+    const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
+    const M = makeMelodyModel(G, strict);
     const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL };
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
     /* 후렴(B)부터 작곡 → 훅을 먼저 정한다 */
@@ -543,6 +594,8 @@ const SongSketch = (() => {
     for (let i = 0; i < melody.length - 1; i++) if (melody[i].t + melody[i].d > melody[i + 1].t) melody[i].d = Math.max(1, melody[i + 1].t - melody[i].t);
     for (let i = melody.length - 1; i > 0; i--) if (melody[i].t === melody[i - 1].t) melody.splice(i, 1);
     song.tracks = arrange(ra, song, G);
+    song.melodyMode = strict ? 'chord' : 'stats';
+    song.fit = strict ? fitMelodyToChords(song, melody) : null;
     song.tracks.melody = melody;
     song.lead = G.lead; song.padInst = G.pad; song.compInst = G.comp;
     song.title = G.name + ' · ' + keyName(song) + ' · ' + tempo + 'BPM';
@@ -566,6 +619,10 @@ const SongSketch = (() => {
     let ctS = 0, nS = 0;
     for (const m of mel) { if (m.t % 8 && m.d < 6) continue; const ch = [...song.chords].reverse().find(c => c.t <= m.t); if (!ch) continue; nS++; if (chordTones(ch.c).includes(mod12(m.p - song.keyRef - (ch.sec.shift || 0)))) ctS++; }
     out.chordtoneStrong = nS ? ctS / nS : 0;
+    /* 모든 음 중 코드톤, 코드톤도 온음계도 아닌 음(반음계 음) */
+    let ctA = 0, nonS = 0;
+    for (const m of mel) { const ch = [...song.chords].reverse().find(c => c.t <= m.t); if (!ch) continue; const rel = mod12(m.p - song.keyRef - (ch.sec.shift || 0)); const isC = chordTones(ch.c).includes(rel); if (isC) ctA++; else if (!SCALE.has(rel)) nonS++; }
+    out.chordtoneAll = mel.length ? ctA / mel.length : 0; out.chromatic = mel.length ? nonS / mel.length : 0; out.melodyMode = song.melodyMode;
     const avg = role => { const v = melSecs.filter(s => s.role === role).flatMap(s => inSec(s).map(m => m.p - (s.shift || 0))); return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null; };
     const a = avg('verse'), b = avg('chorus'); out.chorusMinusVerse = a !== null && b !== null ? b - a : null;
     const sig = (s, k) => inSec(s).filter(m => Math.floor((m.t - s.b0 * 16) / 16) === k).map(m => [(m.t - s.b0 * 16) % 16, m.d, m.p - (s.shift || 0)].join(',')).join('|');

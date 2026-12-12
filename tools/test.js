@@ -3,7 +3,7 @@
 const fs=require('fs');
 const root=require('path').resolve(__dirname,'..');global.POP_STATS=JSON.parse(fs.readFileSync(root+'/tools/data/pop_stats.json','utf8'));
 const SS=require(root+'/engine/songsketch.js');
-let errs=0,n=0;const agg={};
+let errs=0,n=0;const agg={},strictAgg=[];
 const REFS=Object.keys(SS.REFS);
 for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length of ['short','full'])for(let seed=1;seed<=20;seed++){
   let s;try{s=SS.generate({genre,length,seed,ref})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
@@ -14,10 +14,17 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
   if(t!==s.bars*16)throw 'chord len';
   const end=Math.max(...Object.values(s.tracks).flat().map(e=>e.t+e.d));if(end>s.bars*16)throw 'past end '+genre+' '+end+' '+s.bars*16;
   if(!s.secs.some(x=>x.role==='chorus'))throw 'no chorus '+ref+genre+seed;
-  const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(s.diag);
+  if(s.melodyMode==='chord'){ // 코드 구성음 모드: 강박 코드톤 100%, 반음계 음 0, 코드 밖 음은 박자 사이 짧은 음만
+    if(s.diag.chordtoneStrong<1)throw 'strong non-chord '+ref+genre+seed+' '+s.diag.chordtoneStrong;
+    if(s.diag.chromatic>0)throw 'chromatic '+ref+genre+seed;
+    strictAgg.push(s.diag);}
+  const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats'}).diag);
   if(seed===1){const s2=SS.generate({genre,length,seed,ref});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
 console.log('songs',n,'errors',errs);
+{const m=a=>a.reduce((x,y)=>x+y,0)/a.length;const md=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a[a.length>>1]};
+ console.log('코드 구성음 모드(기본)',strictAgg.length,'곡: 강박 코드톤',m(strictAgg.map(d=>d.chordtoneStrong)).toFixed(3),'· 모든 음 코드톤',m(strictAgg.map(d=>d.chordtoneAll)).toFixed(3),'· 반음계 음',m(strictAgg.map(d=>d.chromatic)).toFixed(4),'· 같은 음 반복',md(strictAgg.map(d=>d.repeatNote)).toFixed(3),'· 반음 진행',md(strictAgg.map(d=>d.semitone)).toFixed(3),'· 프레이즈 끝 I·V',m(strictAgg.map(d=>d.phraseEnd||0)).toFixed(2));
+ console.log('아래 표는 실측 분포 모드(melody:\'stats\') — 실측 비교용');}
 const med=a=>{a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x)).sort((x,y)=>x-y);return a.length?a[a.length>>1]:null};
 const f=(x,d=2)=>x===null?'—':x.toFixed(d);
 console.log('참고'.padEnd(20),'음/마디 강박CT 후렴-벌스 반복마디 최고음위치 최고음섹션 반음진행 같은음 프레이즈끝I·V');
