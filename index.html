@@ -63,6 +63,7 @@ button,select,input,textarea{font:inherit;color:inherit}
     <label>템포 <input id="oTempo" type="number" inputmode="numeric" min="50" max="180" placeholder="자동"></label>
     <label>길이 <select id="oLen"><option value="">문장에서</option><option value="short">짧게 (첫 후렴까지)</option><option value="full">전체 곡</option></select></label>
     <label>전조 <select id="oKc"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
+    <label>음질 <select id="oQual"><option value="std">기본 (빠름)</option><option value="hq">다른 음원 (MusyngKite)</option></select></label>
     <label>인트로 드럼 <select id="oIntroD"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
     <label>멜로디 <select id="oMel"><option value="">코드 구성음 중심</option><option value="stats">실측 분포(경과음·반음 많음)</option></select></label>
     <label>참고 자료 <select id="oRef"><option value="">문장에서 (기본 한국 중심)</option></select></label>
@@ -229,9 +230,9 @@ const SongSketch = (() => {
     pop:     { name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
     citypop: { name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
     dance:   { name: '댄스 팝', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
-    newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.35, center: 72 },
+    newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.2, center: 72, counter: 'piano' },
     rpg:     { name: '감성 게임 OST', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
-    ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.6, center: 74 }
+    ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.4, center: 74, counter: 'vibes' }
   };
   const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const NOTE_NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -711,6 +712,38 @@ const SongSketch = (() => {
     }
     return { moved, cut };
   }
+  /* ── 드럼 없는 장르의 받침 성부(규칙): 멜로디를 더 풍성하게.
+     ① 화음 성부: 4칸(4분음표) 이상인 멜로디 음 아래에 3~9반음 아래의 코드톤(3도·6도 우선)을 함께 낸다.
+     ② 응답 악구: 선율 구간에서 멜로디가 6칸 이상 쉬는 자리에 코드톤 3~4음 8분음표 분산화음(오르거나 내리거나)을 넣는다. */
+  function makeCounter(r, song, melody) {
+    const out = [], chords = song.chords;
+    const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
+    const pcsAt = t => { const ch = at(t); return chordTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
+    const melodicAt = t => { const s = song.secs.find(x => t >= x.b0 * 16 && t < (x.b0 + x.n) * 16); return s && MELODIC.has(s.role) ? s : null; };
+    for (const m of melody) {
+      if (m.d < 4 || !melodicAt(m.t)) continue;
+      const ct = pcsAt(m.t); let best = null;
+      for (const iv of [3, 4, 8, 9, 5, 7]) if (ct.includes(mod12(m.p - iv))) { best = m.p - iv; break; }
+      if (best !== null && r() < 0.85) {
+        const nx = chords.find(c => c.t > m.t && c.t < m.t + m.d);   /* 다음 코드와 부딪히면 코드가 바뀌는 지점에서 자른다 */
+        const d = nx && !chordTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
+        out.push({ t: m.t, d, p: best, v: (m.v || 0.7) * 0.7 });
+      }
+    }
+    for (let i = 0; i < melody.length - 1; i++) {
+      const a = melody[i], b = melody[i + 1], g0 = a.t + a.d, gap = b.t - g0;
+      if (gap < 6 || !melodicAt(g0) || r() < 0.25) continue;
+      const n = gap >= 10 ? 4 : 3, up = r() < 0.6;
+      let p = a.p + (up ? -5 : 5);
+      for (let k = 0; k < n; k++) {
+        const t = g0 + 1 + k * 2; if (t + 2 > b.t) break;
+        const ct = pcsAt(t);   /* 음마다 그 순간의 코드톤 */
+        for (let j = 0; j < 12; j++) { p += up ? 1 : -1; if (ct.includes(mod12(p))) break; }
+        out.push({ t, d: 2, p, v: 0.42 + 0.06 * k });
+      }
+    }
+    return out.sort((x, y) => x.t - y.t);
+  }
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
     const refKey = typeof opts.ref === 'object' && opts.ref ? 'custom' : (REFS[opts.ref] ? opts.ref : 'kr');
@@ -718,7 +751,7 @@ const SongSketch = (() => {
     const seed = (opts.seed === undefined ? (Date.now() & 0xffffff) : opts.seed) >>> 0;
     /* 단계별 시드: 같은 곡에서 코드만·멜로디만 다시 만들 수 있게 (harmSeed·melSeed를 주면 그 단계만 바뀐다) */
     const hs = (opts.harmSeed === undefined ? seed : opts.harmSeed) >>> 0, ms = (opts.melSeed === undefined ? seed : opts.melSeed) >>> 0;
-    const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35);
+    const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35), rc = mulberry32(ms ^ 0x27d4eb2f);
     const genre = GENRES[opts.genre] ? opts.genre : 'ballad', G = GENRES[genre];
     const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : (r() < G.minor ? 'minor' : 'major');
     const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : Math.floor(r() * 12);
@@ -740,7 +773,7 @@ const SongSketch = (() => {
     const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
     const M = makeMelodyModel(G, strict);
     const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL };
-    song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.introDrums;   /* 인트로 드럼: 옵션 > 장르 기본값 */
+    song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.drums;   /* 인트로 드럼: 옵션 > 드럼 있는 장르는 기본 켬 */
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
     /* 후렴(B)부터 작곡 → 훅을 먼저 정한다 */
     const order = [...new Set(form.secs.filter(s => s.role !== 'intro' && s.role !== 'outro' && s.role !== 'inst').map(s => s.L))].sort((a, b) => (a === H.chorusL ? -1 : b === H.chorusL ? 1 : 0));
@@ -772,6 +805,8 @@ const SongSketch = (() => {
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
     song.tracks.melody = melody;
+    song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
+    song.counterInst = G.counter || null;
     song.lead = G.lead; song.padInst = G.pad; song.compInst = G.comp;
     song.title = G.name + ' · ' + keyName(song) + ' · ' + tempo + 'BPM';
     song.diag = diagnose(song);
@@ -819,7 +854,7 @@ const SongSketch = (() => {
   }
 
   /* ── 내보내기: MIDI (SMF 1) ── */
-  const GM = { violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
+  const GM = { vibes: 11, violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
   function toMidi(song) {
     const PPQ = 480, T16 = PPQ / 4;
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
@@ -842,6 +877,7 @@ const SongSketch = (() => {
     tracks.push(track('Melody', 0, GM[song.lead] || 0, T.melody));
     tracks.push(track('Keys', 1, song.compInst === 'epStab' ? 4 : 0, T.keys));
     if (T.pad.length) tracks.push(track('Pad', 2, GM[song.padInst] || 89, T.pad));
+    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, GM[song.counterInst] || 0, T.counter));
     if (T.bass.length) tracks.push(track('Bass', 3, 33, T.bass));
     if (T.drums.length) tracks.push(track('Drums', 9, null, T.drums.map(d => ({ t: d.t, d: 1, p: DR[d.n], v: d.v }))));
     const hd = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 255, PPQ & 255];
@@ -940,32 +976,37 @@ const Playback = (() => {
     pop:     { melody: ['squarelead', 'pluck'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     citypop: { melody: ['alto', 'square'], keys: ['epiano', 'epiano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
-    newage:  { melody: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
+    newage:  { melody: ['piano', 'piano'], counter: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
     rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
-    ambient: { melody: ['celesta', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
+    ambient: { melody: ['celesta', 'bell'], counter: ['vibes', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
+  /* 음질: 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
+  let quality = 'std';
+  const fontOf = s => quality === 'hq' ? 'MusyngKite' : s.font;
   const fetchSet = name => {
-    if (RAW[name]) return RAW[name];
+    const key = name + '@' + quality;
+    if (RAW[key]) return RAW[key];
     const s = SETS[name], ms = []; for (let m = s.lo; m <= s.hi; m += 4) ms.push(m);
-    RAW[name] = Promise.all(ms.map(m => fetch(SAMPLE_BASE + s.font + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3')
+    RAW[key] = Promise.all(ms.map(m => fetch(SAMPLE_BASE + fontOf(s) + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3')
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => [m, b])))
-      .then(a => Object.fromEntries(a)).catch(e => { delete RAW[name]; throw e; });
-    return RAW[name];
+      .then(a => Object.fromEntries(a)).catch(e => { delete RAW[key]; throw e; });
+    return RAW[key];
   };
   async function decodeSet(ac, name) {
     let per = DEC.get(ac); if (!per) { per = {}; DEC.set(ac, per); }
-    if (per[name]) return per[name];
+    const key = name + '@' + quality;
+    if (per[key]) return per[key];
     const raw = await fetchSet(name), out = {};
     await Promise.all(Object.keys(raw).map(async m => { out[m] = await ac.decodeAudioData(raw[m].slice(0)); }));
-    return (per[name] = out);
+    return (per[key] = out);
   }
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
   let ctx = null, master = null, rev = null, noiseBuf = null, buses = {}, banks = {};
   let song = null, events = [], playing = false, startAt = 0, offset = 0, ptr = 0, timer = null, onEnd = null;
-  const muted = {}, LEVEL = { melody: 0.55, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
+  const muted = {}, LEVEL = { melody: 0.55, counter: 0.36, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
   let mode = 'synth';   /* 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
 
   function ensure() {
@@ -983,7 +1024,7 @@ const Playback = (() => {
   function makeBuses() {
     for (const b of Object.values(buses)) { try { b.g.disconnect(); } catch (_) {} }
     buses = {};
-    const send = { ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62 }[song.genre] || .2;
+    const send = { ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3 }[song.genre] || .2;
     for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : LEVEL[k]; const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
   }
 
@@ -1028,7 +1069,7 @@ const Playback = (() => {
   const spb = () => 60 / song.tempo / 4;
   function flatten() {
     events = [];
-    for (const k of ['melody', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
+    for (const k of ['melody', 'counter', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
       if (k === 'drums') { events.push({ k, t: e.t, n: e.n, v: e.v }); continue; }
       for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t, d: e.d, p, v: e.v, strings: e.inst === 'strings' });
     }
@@ -1042,7 +1083,7 @@ const Playback = (() => {
         const at = Math.max(now, tt), bus = buses[e.k].g;
         if (e.k === 'drums') drum(bus, at, e.n, e.v);
         else {
-          const [smp, syn] = e.strings ? ['strings', 'strings'] : snd[e.k], dur = Math.max(.06, e.d * sp * .96);
+          const [smp, syn] = e.strings ? ['strings', 'strings'] : (snd[e.k] || snd.melody), dur = Math.max(.06, e.d * sp * .96);
           const rel = e.k === 'pad' ? .8 : e.k === 'bass' ? .08 : .25;
           if (!(mode === 'samples' && banks[smp] && sample(banks[smp], bus, at, e.p, dur, e.v, rel))) synth(syn, bus, at, e.p, dur, e.v);
         }
@@ -1057,10 +1098,10 @@ const Playback = (() => {
     stop();
     song = s; onEnd = opt.onEnd || null; ensure(); if (ctx.state === 'suspended') ctx.resume();
     const snd = SOUND[song.genre] || SOUND.ballad;
-    const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings']))];
+    const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
     mode = 'synth';
     if (opt.samples !== false && typeof fetch === 'function') {
-      try { const got = await withTimeout(Promise.all(need.map(n => decodeSet(ctx, n))), opt.waitMs || 6000); need.forEach((n, i) => { banks[n] = got[i]; }); mode = 'samples'; }
+      try { const got = await withTimeout(Promise.all(need.map(n => decodeSet(ctx, n))), opt.waitMs || (quality === 'hq' ? 15000 : 6000)); need.forEach((n, i) => { banks[n] = got[i]; }); mode = 'samples'; }
       catch (_) { mode = 'synth'; }
     }
     master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(.9, ctx.currentTime);
@@ -1078,7 +1119,7 @@ const Playback = (() => {
   }
   function position() { return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
   function setMute(k, on) { muted[k] = !!on; if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  return { setQuality: q => { quality = q === 'hq' ? 'hq' : 'std'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;
 
@@ -1104,7 +1145,7 @@ const KN=['C','C♯/D♭','D','E♭','E','F','F♯/G♭','G','A♭','A','B♭','
 try{const sv=JSON.parse(localStorage.getItem('songsketch.v1')||'null');if(sv&&typeof sv.prompt==='string')$('#prompt').value=sv.prompt}catch(_){}
 
 /* ── 재생(engine/playback.js) ── */
-const TRACKS=[['melody','멜로디'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
+const TRACKS=[['melody','멜로디'],['counter','대선율·화음'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
 const muted={};
 let song=null,params=null,raf=0,downloads=null;
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
@@ -1113,6 +1154,7 @@ const pos=()=>Playback.position();
 function setIcon(){const on=playing();$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');$('#playBtn').setAttribute('aria-label',on?'정지':'재생')}
 async function play(fromSec){
   $('#status').textContent='소리를 준비하는 중…';
+  Playback.setQuality($('#oQual').value);
   const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw()}});
   $('#status').textContent=mode==='samples'?'실제 악기 샘플로 재생 중':'내장 신스로 재생 중 (악기 샘플을 받을 수 없는 환경)';
   setIcon();cancelAnimationFrame(raf);const loop=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(loop)};loop();

@@ -28,32 +28,37 @@ const Playback = (() => {
     pop:     { melody: ['squarelead', 'pluck'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     citypop: { melody: ['alto', 'square'], keys: ['epiano', 'epiano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
-    newage:  { melody: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
+    newage:  { melody: ['piano', 'piano'], counter: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
     rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
-    ambient: { melody: ['celesta', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
+    ambient: { melody: ['celesta', 'bell'], counter: ['vibes', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
+  /* 음질: 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
+  let quality = 'std';
+  const fontOf = s => quality === 'hq' ? 'MusyngKite' : s.font;
   const fetchSet = name => {
-    if (RAW[name]) return RAW[name];
+    const key = name + '@' + quality;
+    if (RAW[key]) return RAW[key];
     const s = SETS[name], ms = []; for (let m = s.lo; m <= s.hi; m += 4) ms.push(m);
-    RAW[name] = Promise.all(ms.map(m => fetch(SAMPLE_BASE + s.font + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3')
+    RAW[key] = Promise.all(ms.map(m => fetch(SAMPLE_BASE + fontOf(s) + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3')
       .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => [m, b])))
-      .then(a => Object.fromEntries(a)).catch(e => { delete RAW[name]; throw e; });
-    return RAW[name];
+      .then(a => Object.fromEntries(a)).catch(e => { delete RAW[key]; throw e; });
+    return RAW[key];
   };
   async function decodeSet(ac, name) {
     let per = DEC.get(ac); if (!per) { per = {}; DEC.set(ac, per); }
-    if (per[name]) return per[name];
+    const key = name + '@' + quality;
+    if (per[key]) return per[key];
     const raw = await fetchSet(name), out = {};
     await Promise.all(Object.keys(raw).map(async m => { out[m] = await ac.decodeAudioData(raw[m].slice(0)); }));
-    return (per[name] = out);
+    return (per[key] = out);
   }
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), ms))]);
 
   let ctx = null, master = null, rev = null, noiseBuf = null, buses = {}, banks = {};
   let song = null, events = [], playing = false, startAt = 0, offset = 0, ptr = 0, timer = null, onEnd = null;
-  const muted = {}, LEVEL = { melody: 0.55, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
+  const muted = {}, LEVEL = { melody: 0.55, counter: 0.36, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
   let mode = 'synth';   /* 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
 
   function ensure() {
@@ -71,7 +76,7 @@ const Playback = (() => {
   function makeBuses() {
     for (const b of Object.values(buses)) { try { b.g.disconnect(); } catch (_) {} }
     buses = {};
-    const send = { ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62 }[song.genre] || .2;
+    const send = { ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3 }[song.genre] || .2;
     for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : LEVEL[k]; const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
   }
 
@@ -116,7 +121,7 @@ const Playback = (() => {
   const spb = () => 60 / song.tempo / 4;
   function flatten() {
     events = [];
-    for (const k of ['melody', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
+    for (const k of ['melody', 'counter', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
       if (k === 'drums') { events.push({ k, t: e.t, n: e.n, v: e.v }); continue; }
       for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t, d: e.d, p, v: e.v, strings: e.inst === 'strings' });
     }
@@ -130,7 +135,7 @@ const Playback = (() => {
         const at = Math.max(now, tt), bus = buses[e.k].g;
         if (e.k === 'drums') drum(bus, at, e.n, e.v);
         else {
-          const [smp, syn] = e.strings ? ['strings', 'strings'] : snd[e.k], dur = Math.max(.06, e.d * sp * .96);
+          const [smp, syn] = e.strings ? ['strings', 'strings'] : (snd[e.k] || snd.melody), dur = Math.max(.06, e.d * sp * .96);
           const rel = e.k === 'pad' ? .8 : e.k === 'bass' ? .08 : .25;
           if (!(mode === 'samples' && banks[smp] && sample(banks[smp], bus, at, e.p, dur, e.v, rel))) synth(syn, bus, at, e.p, dur, e.v);
         }
@@ -145,10 +150,10 @@ const Playback = (() => {
     stop();
     song = s; onEnd = opt.onEnd || null; ensure(); if (ctx.state === 'suspended') ctx.resume();
     const snd = SOUND[song.genre] || SOUND.ballad;
-    const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings']))];
+    const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
     mode = 'synth';
     if (opt.samples !== false && typeof fetch === 'function') {
-      try { const got = await withTimeout(Promise.all(need.map(n => decodeSet(ctx, n))), opt.waitMs || 6000); need.forEach((n, i) => { banks[n] = got[i]; }); mode = 'samples'; }
+      try { const got = await withTimeout(Promise.all(need.map(n => decodeSet(ctx, n))), opt.waitMs || (quality === 'hq' ? 15000 : 6000)); need.forEach((n, i) => { banks[n] = got[i]; }); mode = 'samples'; }
       catch (_) { mode = 'synth'; }
     }
     master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(.9, ctx.currentTime);
@@ -166,6 +171,6 @@ const Playback = (() => {
   }
   function position() { return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
   function setMute(k, on) { muted[k] = !!on; if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  return { setQuality: q => { quality = q === 'hq' ? 'hq' : 'std'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;

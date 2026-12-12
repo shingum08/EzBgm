@@ -83,9 +83,9 @@ const SongSketch = (() => {
     pop:     { name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
     citypop: { name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
     dance:   { name: '댄스 팝', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
-    newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.35, center: 72 },
+    newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.2, center: 72, counter: 'piano' },
     rpg:     { name: '감성 게임 OST', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
-    ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.6, center: 74 }
+    ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.4, center: 74, counter: 'vibes' }
   };
   const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const NOTE_NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -565,6 +565,38 @@ const SongSketch = (() => {
     }
     return { moved, cut };
   }
+  /* ── 드럼 없는 장르의 받침 성부(규칙): 멜로디를 더 풍성하게.
+     ① 화음 성부: 4칸(4분음표) 이상인 멜로디 음 아래에 3~9반음 아래의 코드톤(3도·6도 우선)을 함께 낸다.
+     ② 응답 악구: 선율 구간에서 멜로디가 6칸 이상 쉬는 자리에 코드톤 3~4음 8분음표 분산화음(오르거나 내리거나)을 넣는다. */
+  function makeCounter(r, song, melody) {
+    const out = [], chords = song.chords;
+    const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
+    const pcsAt = t => { const ch = at(t); return chordTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
+    const melodicAt = t => { const s = song.secs.find(x => t >= x.b0 * 16 && t < (x.b0 + x.n) * 16); return s && MELODIC.has(s.role) ? s : null; };
+    for (const m of melody) {
+      if (m.d < 4 || !melodicAt(m.t)) continue;
+      const ct = pcsAt(m.t); let best = null;
+      for (const iv of [3, 4, 8, 9, 5, 7]) if (ct.includes(mod12(m.p - iv))) { best = m.p - iv; break; }
+      if (best !== null && r() < 0.85) {
+        const nx = chords.find(c => c.t > m.t && c.t < m.t + m.d);   /* 다음 코드와 부딪히면 코드가 바뀌는 지점에서 자른다 */
+        const d = nx && !chordTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
+        out.push({ t: m.t, d, p: best, v: (m.v || 0.7) * 0.7 });
+      }
+    }
+    for (let i = 0; i < melody.length - 1; i++) {
+      const a = melody[i], b = melody[i + 1], g0 = a.t + a.d, gap = b.t - g0;
+      if (gap < 6 || !melodicAt(g0) || r() < 0.25) continue;
+      const n = gap >= 10 ? 4 : 3, up = r() < 0.6;
+      let p = a.p + (up ? -5 : 5);
+      for (let k = 0; k < n; k++) {
+        const t = g0 + 1 + k * 2; if (t + 2 > b.t) break;
+        const ct = pcsAt(t);   /* 음마다 그 순간의 코드톤 */
+        for (let j = 0; j < 12; j++) { p += up ? 1 : -1; if (ct.includes(mod12(p))) break; }
+        out.push({ t, d: 2, p, v: 0.42 + 0.06 * k });
+      }
+    }
+    return out.sort((x, y) => x.t - y.t);
+  }
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
     const refKey = typeof opts.ref === 'object' && opts.ref ? 'custom' : (REFS[opts.ref] ? opts.ref : 'kr');
@@ -572,7 +604,7 @@ const SongSketch = (() => {
     const seed = (opts.seed === undefined ? (Date.now() & 0xffffff) : opts.seed) >>> 0;
     /* 단계별 시드: 같은 곡에서 코드만·멜로디만 다시 만들 수 있게 (harmSeed·melSeed를 주면 그 단계만 바뀐다) */
     const hs = (opts.harmSeed === undefined ? seed : opts.harmSeed) >>> 0, ms = (opts.melSeed === undefined ? seed : opts.melSeed) >>> 0;
-    const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35);
+    const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35), rc = mulberry32(ms ^ 0x27d4eb2f);
     const genre = GENRES[opts.genre] ? opts.genre : 'ballad', G = GENRES[genre];
     const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : (r() < G.minor ? 'minor' : 'major');
     const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : Math.floor(r() * 12);
@@ -594,7 +626,7 @@ const SongSketch = (() => {
     const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
     const M = makeMelodyModel(G, strict);
     const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL };
-    song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.introDrums;   /* 인트로 드럼: 옵션 > 장르 기본값 */
+    song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.drums;   /* 인트로 드럼: 옵션 > 드럼 있는 장르는 기본 켬 */
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
     /* 후렴(B)부터 작곡 → 훅을 먼저 정한다 */
     const order = [...new Set(form.secs.filter(s => s.role !== 'intro' && s.role !== 'outro' && s.role !== 'inst').map(s => s.L))].sort((a, b) => (a === H.chorusL ? -1 : b === H.chorusL ? 1 : 0));
@@ -626,6 +658,8 @@ const SongSketch = (() => {
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
     song.tracks.melody = melody;
+    song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
+    song.counterInst = G.counter || null;
     song.lead = G.lead; song.padInst = G.pad; song.compInst = G.comp;
     song.title = G.name + ' · ' + keyName(song) + ' · ' + tempo + 'BPM';
     song.diag = diagnose(song);
@@ -673,7 +707,7 @@ const SongSketch = (() => {
   }
 
   /* ── 내보내기: MIDI (SMF 1) ── */
-  const GM = { violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
+  const GM = { vibes: 11, violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
   function toMidi(song) {
     const PPQ = 480, T16 = PPQ / 4;
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
@@ -696,6 +730,7 @@ const SongSketch = (() => {
     tracks.push(track('Melody', 0, GM[song.lead] || 0, T.melody));
     tracks.push(track('Keys', 1, song.compInst === 'epStab' ? 4 : 0, T.keys));
     if (T.pad.length) tracks.push(track('Pad', 2, GM[song.padInst] || 89, T.pad));
+    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, GM[song.counterInst] || 0, T.counter));
     if (T.bass.length) tracks.push(track('Bass', 3, 33, T.bass));
     if (T.drums.length) tracks.push(track('Drums', 9, null, T.drums.map(d => ({ t: d.t, d: 1, p: DR[d.n], v: d.v }))));
     const hd = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 255, PPQ & 255];

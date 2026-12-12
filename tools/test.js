@@ -14,6 +14,9 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
   if(t!==s.bars*16)throw 'chord len';
   const end=Math.max(...Object.values(s.tracks).flat().map(e=>e.t+e.d));if(end>s.bars*16)throw 'past end '+genre+' '+end+' '+s.bars*16;
   if(!s.secs.some(x=>x.role==='chorus'))throw 'no chorus '+ref+genre+seed;
+  for(const c of (s.tracks.counter||[])){const ch=[...s.chords].reverse().find(x=>x.t<=c.t);const kr=s.keyRef+(ch.sec.shift||0);if(!SS.chordTones(ch.c).includes(((c.p-kr)%12+12)%12))throw 'counter non-chord '+genre+seed;if(c.t+c.d>s.bars*16)throw 'counter past end'}
+  if(SS.GENRES[genre].drums&&s.introDrums!==true)throw 'intro drums default '+genre;
+  if(SS.GENRES[genre].drums&&!s.tracks.drums.some(d=>d.t<s.secs[0].n*16&&d.t<16))throw 'no drums in first bar '+genre+seed;
   if(s.melodyMode==='chord'){ // 코드 구성음 모드: 강박 코드톤 100%, 반음계 음 0, 코드 밖 음은 박자 사이 짧은 음만
     if(s.diag.chordtoneStrong<1)throw 'strong non-chord '+ref+genre+seed+' '+s.diag.chordtoneStrong;
     if(s.diag.chromatic>0)throw 'chromatic '+ref+genre+seed;
