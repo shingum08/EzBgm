@@ -10,8 +10,11 @@ app/template.html        UI·CSS (<script id="engine">/*__ENGINE__*/</script> �
 engine/songsketch.js     순수 로직: parsePrompt → generate → toMidi/toMusicXml/zip, diagnose
 engine/playback.js       Web Audio: 샘플 가상악기(+신스 대체) · 드럼 · 룩어헤드 스케줄러
 engine/pop_stats.js      생성 데이터(corpora.kr·jp·cn·pd 통계) — tools/analyze_pop.py 산출물, 손으로 고치지 말 것
-tools/                   analyze_pop.py · build.py · test.js · test_ui.js
+tools/                   analyze_pop.py · build.py · test.js · test_ui.js · trim_soundfont.mjs
+vendor/spessasynth/      SpessaSynth 번들(spessasynth_lib + core, Apache-2.0) + 워클릿 — 사운드폰트 재생기
+sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) + 라이선스
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
+                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html만(사운드폰트 없이 샘플·신스로 재생)
 ```
 
 **설계 원칙 (깨면 안 됨):**

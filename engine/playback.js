@@ -34,8 +34,8 @@ const Playback = (() => {
   };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
-  /* 음질: 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
-  let quality = 'std';
+  /* 음질: 'sf' = GeneralUser GS 사운드폰트(SpessaSynth, 기본, GitHub 데모에서만), 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
+  let quality = 'sf';
   const fontOf = s => quality === 'hq' ? 'MusyngKite' : s.font;
   const fetchSet = name => {
     const key = name + '@' + quality;
@@ -59,7 +59,44 @@ const Playback = (() => {
   let ctx = null, master = null, rev = null, noiseBuf = null, buses = {}, banks = {};
   let song = null, events = [], playing = false, startAt = 0, offset = 0, ptr = 0, timer = null, onEnd = null;
   const muted = {}, LEVEL = { melody: 0.55, counter: 0.36, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
-  let mode = 'synth';   /* 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
+  let mode = 'synth';   /* 'soundfont' | 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
+
+  /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
+     곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2', ready: null, synth: null, seq: null, playing: false };
+  const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
+  function loadSF() {
+    if (SF.ready) return SF.ready;
+    SF.ready = (async () => {
+      const lib = await import(new URL(SF.lib, document.baseURI).href);
+      await ctx.audioWorklet.addModule(new URL(SF.worklet, document.baseURI).href);
+      const res = await fetch(new URL(SF.bank, document.baseURI).href); if (!res.ok) throw new Error('sound bank ' + res.status);
+      const buf = await res.arrayBuffer();
+      const synth = new lib.WorkletSynthesizer(ctx);
+      synth.connect(master);
+      await synth.soundBankManager.addSoundBank(buf, 'main');
+      await synth.isReady;
+      const seq = new lib.Sequencer(synth, { skipToFirstNoteOn: false });
+      seq.loopCount = 0;
+      seq.eventHandler.addEvent('songEnded', 'songsketch', () => { if (SF.playing) { SF.playing = false; playing = false; offset = 0; if (onEnd) onEnd(); } });
+      SF.synth = synth; SF.seq = seq;
+    })().catch(e => { SF.ready = null; throw e; });
+    return SF.ready;
+  }
+  function sfMutes() { if (!SF.synth) return; for (const k in CH) { const c = SF.synth.midiChannels[CH[k]]; if (c) c.setSystemParameter('isMuted', !!muted[k]); } }
+  async function playSF(opt) {
+    const midi = opt.midi || (typeof SongSketch !== 'undefined' ? SongSketch.toMidi(song) : null);
+    if (!midi) throw new Error('no midi');
+    await withTimeout(loadSF(), opt.sfWaitMs || 30000);
+    const seq = SF.seq;
+    await new Promise(res => { seq.eventHandler.addEvent('songChange', 'songsketch-load', () => { seq.eventHandler.removeEvent('songChange', 'songsketch-load'); res(); }); seq.loadNewSongList([{ binary: midi.buffer.slice(midi.byteOffset, midi.byteOffset + midi.byteLength), fileName: 'songsketch.mid' }]); setTimeout(res, 3000); });
+    sfMutes();
+    master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(.9, ctx.currentTime);
+    seq.currentTime = opt.from || 0;
+    seq.play();
+    SF.playing = true; playing = true; mode = 'soundfont';
+    return mode;
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -149,6 +186,9 @@ const Playback = (() => {
     opt = opt || {};
     stop();
     song = s; onEnd = opt.onEnd || null; ensure(); if (ctx.state === 'suspended') ctx.resume();
+    if (quality === 'sf' && opt.samples !== false && typeof document !== 'undefined' && ctx.audioWorklet) {
+      try { return await playSF(opt); } catch (_) { /* 사운드폰트를 못 받으면 샘플·신스로 */ }
+    }
     const snd = SOUND[song.genre] || SOUND.ballad;
     const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
     mode = 'synth';
@@ -164,13 +204,14 @@ const Playback = (() => {
     return mode;
   }
   function stop() {
+    if (SF.playing) { SF.playing = false; playing = false; offset = SF.seq.currentTime; SF.seq.pause(); SF.synth.stopAll(); return; }
     if (!playing) return;
     playing = false; clearInterval(timer); offset = position();
     if (master && ctx) { const g = master.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(g.value, ctx.currentTime); g.linearRampToValueAtTime(0, ctx.currentTime + .08);
       const old = buses; setTimeout(() => { for (const b of Object.values(old)) { try { b.g.disconnect(); } catch (_) {} } }, 150); buses = {}; }
   }
-  function position() { return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
-  function setMute(k, on) { muted[k] = !!on; if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { setQuality: q => { quality = q === 'hq' ? 'hq' : 'std'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  function position() { if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
+  function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
+  return { _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;

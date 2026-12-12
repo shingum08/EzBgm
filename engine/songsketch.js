@@ -718,6 +718,9 @@ const SongSketch = (() => {
       raw.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const out = [0, 0xff, 0x03, ...vlq(str(name).length), ...str(name)];
       if (prog !== null) out.push(0, 0xc0 | ch, prog);
+      /* 트랙 볼륨(CC7)·리버브 센드(CC91): 곡 스케치 재생기 믹스와 비슷하게(DAW로 가져가도 균형이 맞게) */
+      const VOL = { Melody: 104, Counter: 78, Keys: 84, Pad: 72, Bass: 100, Drums: 96 }, REV = { Melody: 46, Counter: 50, Keys: 40, Pad: 60, Bass: 10, Drums: 24 };
+      if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, VOL[name], 0, 0xb0 | ch, 91, REV[name]);
       let last = 0;
       for (const [t, on, p, v] of raw) { out.push(...vlq(Math.max(0, t - last)), (on ? 0x90 : 0x80) | ch, clamp(p, 0, 127), v); last = Math.max(last, t); }
       out.push(0, 0xff, 0x2f, 0);

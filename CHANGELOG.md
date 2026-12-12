@@ -1,3 +1,10 @@
+## v1.6.0 (2026-12-13) — 고음질 사운드폰트 재생(SpessaSynth + GeneralUser GS)
+
+- 기본 재생을 **GeneralUser GS 사운드폰트 + SpessaSynth**(브라우저 SF2 신스, AudioWorklet)로 바꿨다. 곡을 MIDI로 바꿔 시퀀서로 재생, 트랙 끄기·이어 듣기 지원. GitHub 데모에서 처음 한 번 약 12MB를 받는다.
+- 쓰는 프리셋만 추린 사운드폰트(`sounds/songsketch-gu.sf2`, 32MB → 11.7MB)와 추리는 스크립트(`tools/trim_soundfont.mjs`).
+- 사운드폰트를 받을 수 없는 곳(대화창 미리보기 등)에서는 기존 샘플(FluidR3·MusyngKite) → 내장 신스 순으로 자동 대체.
+- MIDI 내보내기에 트랙 볼륨(CC7)·리버브 센드(CC91)를 넣어 DAW에서도 균형이 맞게.
+
 ## v1.5.0 (2026-12-13) — 인트로 드럼 기본 · 드럼 없는 곡 받침 성부 · 음원 선택
 
 - 드럼이 있는 장르는 모두 인트로 첫 마디부터 드럼(옵션으로 끌 수 있음).

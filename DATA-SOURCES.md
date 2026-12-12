@@ -55,3 +55,10 @@ python3 tools/analyze_pop.py --pop909 hierarchical-structure-analysis/POP909 \
 
 ## 이전(재즈) 버전
 v0.27.1까지 쓰던 Weimar Jazz Database(ODbL 1.0) 파생 통계는 v1.0에서 제거했다. 커밋 `d7af666`에 있다.
+
+## 악기 소리
+- **GeneralUser GS v2.0.3** (S. Christian Collins) — https://schristiancollins.com/generaluser.php · https://github.com/mrbumpy409/GeneralUser-GS
+  - 라이선스(`sounds/LICENSE-GeneralUser-GS.txt`): 개인·상업 음악 제작에 제한 없이 사용, 소프트웨어 프로젝트에 넣거나 수정 가능. 다운로드 파일에 직접 링크하지 말고 사본을 둘 것.
+  - `sounds/songsketch-gu.sf2`: 곡 스케치가 쓰는 프리셋 17개(피아노·일렉 피아노·첼레스타·비브라폰·튜블러 벨·나일론 기타·핑거 베이스·신스 베이스·바이올린·하프·현악 2종·알토 색소폰·플루트·스퀘어/소 리드·웜 패드) + 표준 드럼 킷만 남긴 사본(32MB → 11.7MB). 재생성: `node tools/trim_soundfont.mjs GeneralUser-GS.sf2 sounds/songsketch-gu.sf2` (`npm i spessasynth_core`).
+- **SpessaSynth** (spessasynth_lib 4.4 · spessasynth_core 4.4, Apache-2.0) — `vendor/spessasynth/` (esbuild로 묶은 ESM + 워클릿, 라이선스 파일 포함).
+- **midi-js-soundfonts** (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0) — 사운드폰트를 받을 수 없을 때의 대체 샘플.
