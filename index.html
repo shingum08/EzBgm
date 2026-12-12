@@ -63,7 +63,7 @@ button,select,input,textarea{font:inherit;color:inherit}
     <label>템포 <input id="oTempo" type="number" inputmode="numeric" min="50" max="180" placeholder="자동"></label>
     <label>길이 <select id="oLen"><option value="">문장에서</option><option value="short">짧게 (첫 후렴까지)</option><option value="full">전체 곡</option></select></label>
     <label>전조 <select id="oKc"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
-    <label>음질 <select id="oQual"><option value="std">기본 (빠름)</option><option value="hq">다른 음원 (MusyngKite)</option></select></label>
+    <label>음질 <select id="oQual"><option value="sf">고음질 사운드폰트 (GeneralUser GS)</option><option value="std">가벼운 샘플 (FluidR3)</option><option value="hq">다른 샘플 (MusyngKite)</option></select></label>
     <label>인트로 드럼 <select id="oIntroD"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
     <label>멜로디 <select id="oMel"><option value="">코드 구성음 중심</option><option value="stats">실측 분포(경과음·반음 많음)</option></select></label>
     <label>참고 자료 <select id="oRef"><option value="">문장에서 (기본 한국 중심)</option></select></label>
@@ -139,7 +139,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .foot{font-size:13px;color:var(--mute);padding-top:0}
 .foot a{color:inherit}
 </style>
-<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스.</div></footer>
+<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스.</div></footer>
 
 <script id="engine">
 /* 생성 파일 — tools/analyze_pop.py 산출물. 손으로 고치지 말 것. 통계만 수록. 출처·라이선스: DATA-SOURCES.md (kr·jp = CC BY-NC 4.0, cn = MIT) */
@@ -865,6 +865,9 @@ const SongSketch = (() => {
       raw.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const out = [0, 0xff, 0x03, ...vlq(str(name).length), ...str(name)];
       if (prog !== null) out.push(0, 0xc0 | ch, prog);
+      /* 트랙 볼륨(CC7)·리버브 센드(CC91): 곡 스케치 재생기 믹스와 비슷하게(DAW로 가져가도 균형이 맞게) */
+      const VOL = { Melody: 104, Counter: 78, Keys: 84, Pad: 72, Bass: 100, Drums: 96 }, REV = { Melody: 46, Counter: 50, Keys: 40, Pad: 60, Bass: 10, Drums: 24 };
+      if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, VOL[name], 0, 0xb0 | ch, 91, REV[name]);
       let last = 0;
       for (const [t, on, p, v] of raw) { out.push(...vlq(Math.max(0, t - last)), (on ? 0x90 : 0x80) | ch, clamp(p, 0, 127), v); last = Math.max(last, t); }
       out.push(0, 0xff, 0x2f, 0);
@@ -982,8 +985,8 @@ const Playback = (() => {
   };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
-  /* 음질: 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
-  let quality = 'std';
+  /* 음질: 'sf' = GeneralUser GS 사운드폰트(SpessaSynth, 기본, GitHub 데모에서만), 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
+  let quality = 'sf';
   const fontOf = s => quality === 'hq' ? 'MusyngKite' : s.font;
   const fetchSet = name => {
     const key = name + '@' + quality;
@@ -1007,7 +1010,44 @@ const Playback = (() => {
   let ctx = null, master = null, rev = null, noiseBuf = null, buses = {}, banks = {};
   let song = null, events = [], playing = false, startAt = 0, offset = 0, ptr = 0, timer = null, onEnd = null;
   const muted = {}, LEVEL = { melody: 0.55, counter: 0.36, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
-  let mode = 'synth';   /* 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
+  let mode = 'synth';   /* 'soundfont' | 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
+
+  /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
+     곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2', ready: null, synth: null, seq: null, playing: false };
+  const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
+  function loadSF() {
+    if (SF.ready) return SF.ready;
+    SF.ready = (async () => {
+      const lib = await import(new URL(SF.lib, document.baseURI).href);
+      await ctx.audioWorklet.addModule(new URL(SF.worklet, document.baseURI).href);
+      const res = await fetch(new URL(SF.bank, document.baseURI).href); if (!res.ok) throw new Error('sound bank ' + res.status);
+      const buf = await res.arrayBuffer();
+      const synth = new lib.WorkletSynthesizer(ctx);
+      synth.connect(master);
+      await synth.soundBankManager.addSoundBank(buf, 'main');
+      await synth.isReady;
+      const seq = new lib.Sequencer(synth, { skipToFirstNoteOn: false });
+      seq.loopCount = 0;
+      seq.eventHandler.addEvent('songEnded', 'songsketch', () => { if (SF.playing) { SF.playing = false; playing = false; offset = 0; if (onEnd) onEnd(); } });
+      SF.synth = synth; SF.seq = seq;
+    })().catch(e => { SF.ready = null; throw e; });
+    return SF.ready;
+  }
+  function sfMutes() { if (!SF.synth) return; for (const k in CH) { const c = SF.synth.midiChannels[CH[k]]; if (c) c.setSystemParameter('isMuted', !!muted[k]); } }
+  async function playSF(opt) {
+    const midi = opt.midi || (typeof SongSketch !== 'undefined' ? SongSketch.toMidi(song) : null);
+    if (!midi) throw new Error('no midi');
+    await withTimeout(loadSF(), opt.sfWaitMs || 30000);
+    const seq = SF.seq;
+    await new Promise(res => { seq.eventHandler.addEvent('songChange', 'songsketch-load', () => { seq.eventHandler.removeEvent('songChange', 'songsketch-load'); res(); }); seq.loadNewSongList([{ binary: midi.buffer.slice(midi.byteOffset, midi.byteOffset + midi.byteLength), fileName: 'songsketch.mid' }]); setTimeout(res, 3000); });
+    sfMutes();
+    master.gain.cancelScheduledValues(ctx.currentTime); master.gain.setValueAtTime(.9, ctx.currentTime);
+    seq.currentTime = opt.from || 0;
+    seq.play();
+    SF.playing = true; playing = true; mode = 'soundfont';
+    return mode;
+  }
 
   function ensure() {
     if (ctx) return ctx;
@@ -1097,6 +1137,9 @@ const Playback = (() => {
     opt = opt || {};
     stop();
     song = s; onEnd = opt.onEnd || null; ensure(); if (ctx.state === 'suspended') ctx.resume();
+    if (quality === 'sf' && opt.samples !== false && typeof document !== 'undefined' && ctx.audioWorklet) {
+      try { return await playSF(opt); } catch (_) { /* 사운드폰트를 못 받으면 샘플·신스로 */ }
+    }
     const snd = SOUND[song.genre] || SOUND.ballad;
     const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
     mode = 'synth';
@@ -1112,14 +1155,15 @@ const Playback = (() => {
     return mode;
   }
   function stop() {
+    if (SF.playing) { SF.playing = false; playing = false; offset = SF.seq.currentTime; SF.seq.pause(); SF.synth.stopAll(); return; }
     if (!playing) return;
     playing = false; clearInterval(timer); offset = position();
     if (master && ctx) { const g = master.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(g.value, ctx.currentTime); g.linearRampToValueAtTime(0, ctx.currentTime + .08);
       const old = buses; setTimeout(() => { for (const b of Object.values(old)) { try { b.g.disconnect(); } catch (_) {} } }, 150); buses = {}; }
   }
-  function position() { return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
-  function setMute(k, on) { muted[k] = !!on; if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { setQuality: q => { quality = q === 'hq' ? 'hq' : 'std'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  function position() { if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
+  function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
+  return { _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;
 
@@ -1153,10 +1197,10 @@ const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
 function setIcon(){const on=playing();$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');$('#playBtn').setAttribute('aria-label',on?'정지':'재생')}
 async function play(fromSec){
-  $('#status').textContent='소리를 준비하는 중…';
+  $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 12MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
   const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw()}});
-  $('#status').textContent=mode==='samples'?'실제 악기 샘플로 재생 중':'내장 신스로 재생 중 (악기 샘플을 받을 수 없는 환경)';
+  $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
   setIcon();cancelAnimationFrame(raf);const loop=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(loop)};loop();
 }
 function stop(){Playback.stop();setIcon();draw()}
