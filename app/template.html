@@ -39,6 +39,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .btn.primary{background:var(--mint);border-color:var(--mint);color:var(--onMint);font-size:17px;padding:0 22px}
 .btn:disabled{opacity:.45;cursor:default}
 .ex{display:flex;flex-wrap:wrap;gap:8px}
+.exrow{display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:0 0 6px}.exlab{font-size:13px;color:var(--mute);min-width:84px}
 .chip{min-height:36px;border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:4px 12px;font-size:14px;cursor:pointer}
 .opts{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:14px;color:var(--mute)}
 .opts label{display:flex;align-items:center;gap:6px}
@@ -147,18 +148,13 @@ button,select,input,textarea{font:inherit;color:inherit}
 {
 const $=s=>document.querySelector(s);
 const ss=SongSketch,G=ss.GENRES;
-const EXAMPLES=[
-  ['애절한 발라드','비 오는 밤에 듣는 애절한 발라드, 마지막 후렴에서 전조'],
-  ['밝은 미디엄 팝','햇살 좋은 오후 드라이브, 밝은 밴드 팝'],
-  ['시티팝','레트로한 시티팝, 밤 도로 느낌, 105bpm'],
-  ['댄스 팝','신나는 케이팝 댄스, 단조, 124bpm'],
-  ['뉴에이지 피아노','잔잔한 뉴에이지 피아노 솔로, 따뜻하게'],
-  ['앰비언트 BGM','몽환적인 앰비언트 게임 BGM, 짧게'],
-  ['제이팝 밴드','청량한 제이팝 밴드 사운드, 여름 오후'],
-  ['게임 OST','아련하고 밝은 판타지 게임 OST, 바이올린 멜로디, 전조, 풀버전'],
-  ['몽환 록','몽환적인 미디엄 록, 후렴에서 터지는 기타, 풀버전']];
-const ex=$('#examples');for(const[l,p]of EXAMPLES){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=l;b.addEventListener('click',()=>{$('#prompt').value=p;make()});ex.append(b)}
-for(const[id,g]of Object.entries(G)){const o=new Option(g.name,id);$('#oGenre').append(o)}
+/* 카테고리 고르기: 묶음별 칩(누르면 그 카테고리 예시 문장으로 바로 만든다) + 장르 선택의 묶음 */
+const ex=$('#examples');
+for(const[gid,gname]of Object.entries(ss.GROUPS)){const row=document.createElement('div');row.className='exrow';const lb=document.createElement('span');lb.className='exlab';lb.textContent=gname;row.append(lb);
+  const og=document.createElement('optgroup');og.label=gname;
+  for(const[id,g]of Object.entries(G)){if(g.group!==gid)continue;const b=document.createElement('button');b.type='button';b.className='chip';const si=ss.styleInfo(id);b.textContent=g.name.replace(/^게임 · /,'')+(si?' ✦':'');b.title=g.ex+(si?' — 샘플 '+si.n+'곡 분석 반영':'');
+    b.addEventListener('click',()=>{$('#prompt').value=g.ex;make()});row.append(b);og.append(new Option(g.name,id))}
+  ex.append(row);$('#oGenre').append(og)}
 const pct=w=>[['kr','한'],['jp','일'],['cn','중'],['pd','공']].filter(([k])=>w[k]).map(([k,l])=>l+Math.round(w[k]*10)).join('·');
 for(const[id,r]of Object.entries(ss.REFS))$('#oRef').append(new Option(r.name+' ('+pct(r.w)+')',id));
 for(const[id,l]of Object.entries(ss.LEADS))$('#oLead').append(new Option(l.name,id));
@@ -251,14 +247,14 @@ function readOpts(){
   const base={genre:'ballad'};const o=ss.parsePrompt(text,base);
   const g=$('#oGenre').value,m=$('#oMode').value,k=$('#oKey').value,t=+$('#oTempo').value,l=$('#oLen').value,kc=$('#oKc').value,rf=$('#oRef').value,ml=$('#oMel').value,idr=$('#oIntroD').value,ld=$('#oLead').value;
   if(g)o.genre=g;if(m)o.mode=m;if(k!=='')o.tonic=+k;if(t>=50&&t<=180)o.tempo=t;if(l)o.length=l;if(kc)o.keyChange=kc==='on';if(rf)o.ref=rf;if(ml)o.melody=ml;if(idr)o.introDrums=idr==='on';if(ld)o.lead=ld;
-  if(!o.length)o.length='full';o.prompt=text;return o;
+  o.prompt=text;return o;   /* 길이를 안 정하면 카테고리 기본(게임·영상 루프는 짧게) */
 }
 function build(p){
   stop();Playback.seek(0);
   try{song=ss.generate(p)}catch(e){$('#status').textContent='만들지 못했습니다: '+e.message;return}
   params=p;
   $('#sTitle').textContent=song.title;
-  $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
+  $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
   for(const b of ['#playBtn','#reMel','#reHarm','#copyBtn'])$(b).disabled=false;$('#dlBtn').disabled=!downloads;
   renderChart();draw();

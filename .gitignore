@@ -6,3 +6,5 @@ tools/engine_old.js
 node_modules/
 __pycache__/
 .DS_Store
+# 사용자 샘플 음악 — 통계(engine/style_stats.js)만 커밋
+samples/

@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""사용자 샘플 음악 → 카테고리별 생성 통계(tools/data/style_stats.json · engine/style_stats.js) + 규칙 보고서.
+
+샘플 폴더 구조 (samples/ 는 저장소에 올리지 않는다 — .gitignore):
+  samples/<카테고리 id>/곡.mid | .midi | .musicxml | .mxl | .xml | .mp3 | .wav | .ogg | .flac | .m4a
+  samples/<카테고리 id>/style.json   (선택) {"name": "게임 · 우주 탐험", "base": "rpg", "group": "game", "ex": "예시 문장", "weight": 0.7}
+카테고리 id가 이미 있는 카테고리(battle, lofi …)면 그 카테고리의 편곡에 분석 통계를 섞고,
+새 id면 style.json의 base 카테고리 편곡(악기·드럼·반주)을 빌려 새 카테고리를 만든다.
+
+분석 (곡마다)
+  MIDI·악보  음표를 그대로 읽는다. 멜로디 = 이름(melody·lead·vocal…)이 붙은 트랙, 없으면 가장 높고 단선율에 가까운 트랙, 그래도 없으면 윗소리(skyline).
+  오디오      basic-pitch(Spotify, Apache-2.0, ONNX)로 음표 추출 → 윗소리 = 멜로디, librosa 박 추적 → 템포·마디, 크로마 → 코드.
+              (보컬 분리 모델을 쓸 수 없어 보컬이 큰 곡은 멜로디가 덜 정확하다. 연주곡·MIDI가 가장 정확하다.)
+  공통        조성(Krumhansl–Kessler) → 반마디 코드(구성음 틀 맞추기) → 4마디 블록 유사도로 섹션 나누기
+              → 역할(인트로·벌스·후렴·브리지·아웃트로) → analyze_pop.stats_timed와 같은 스키마의 통계.
+
+법적 선: 원곡 음표열·코드열은 남기지 않는다. 진행·종지·마디 리듬·형식 목록은 서로 다른 곡 2곡 이상에서 나온 항목만 남긴다
+(샘플이 1~2곡이면 목록 항목 없이 분포·수치만 남는다).
+
+사용: python3 tools/analyze_samples.py samples/ [--only lofi,battle] [--report docs/STYLES.md]"""
+import os, sys, json, math, argparse, collections, statistics as st, warnings
+warnings.filterwarnings('ignore')
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, HERE)
+import analyze_pop as AP
+
+OUT = os.path.join(HERE, 'data', 'style_stats.json')
+OUT_JS = os.path.join(HERE, '..', 'engine', 'style_stats.js')
+MIDI_EXT = ('.mid', '.midi'); SCORE_EXT = ('.musicxml', '.mxl', '.xml'); AUDIO_EXT = ('.mp3', '.wav', '.ogg', '.flac', '.m4a', '.aac')
+MEL_HINT = ('melody', 'lead', 'vocal', 'voice', 'mel', 'solo', '멜로디', '리드', '보컬', 'main')
+
+# ═══════════ 음표 읽기 → [(시작초, 끝초, 음높이, 세기, 트랙)] + 박 시각 ═══════════
+def load_midi(path):
+    import pretty_midi
+    pm = pretty_midi.PrettyMIDI(path)
+    ts = pm.time_signature_changes
+    if ts and ts[0].numerator in (3, 6, 9, 12): raise ValueError(f'{ts[0].numerator}/{ts[0].denominator} 박자 — 4/4만 분석합니다')
+    beats = list(pm.get_beats())
+    tracks = []
+    for i, ins in enumerate(pm.instruments):
+        if ins.is_drum or not ins.notes: continue
+        tracks.append({'name': (ins.name or '').lower(), 'prog': ins.program, 'notes': [(n.start, n.end, n.pitch, n.velocity) for n in ins.notes]})
+    tempo = float(pm.get_tempo_changes()[1][0]) if len(pm.get_tempo_changes()[1]) else 120.0
+    return tracks, beats, tempo, None
+
+def load_score(path):
+    import music21 as m21
+    sc = m21.converter.parse(path)
+    mm = sc.flatten().getElementsByClass('MetronomeMark')
+    bpm = float(mm[0].number) if mm and mm[0].number else 100.0
+    ts = sc.flatten().getElementsByClass('TimeSignature')
+    if ts and ts[0].numerator in (3, 6, 9, 12): raise ValueError(f'{ts[0].ratioString} 박자 — 4/4만 분석합니다')
+    spb = 60.0 / bpm; tracks = []
+    for k, part in enumerate(sc.parts):
+        notes = []
+        for n in part.flatten().notes:
+            ps = [n.pitch] if isinstance(n, m21.note.Note) else list(n.pitches)
+            for p in ps: notes.append((float(n.offset) * spb, float(n.offset + n.duration.quarterLength) * spb, p.midi, 80))
+        if notes: tracks.append({'name': (part.partName or '').lower() + (' melody' if k == 0 else ''), 'prog': 0, 'notes': notes})
+    end = max(e for t in tracks for _, e, _, _ in t['notes'])
+    return tracks, [i * spb for i in range(int(end / spb) + 2)], bpm, None
+
+def load_audio(path, max_sec=240):
+    import numpy as np, librosa
+    from basic_pitch.inference import predict
+    import basic_pitch
+    model = os.path.join(os.path.dirname(basic_pitch.__file__), 'saved_models', 'icassp_2022', 'nmp.onnx')
+    y, sr = librosa.load(path, sr=22050, mono=True, duration=max_sec)
+    tmp = os.path.join('/tmp', 'ss_sample.wav')
+    import soundfile as sf; sf.write(tmp, y, sr)
+    _, _, ev = predict(tmp, model, onset_threshold=0.5, frame_threshold=0.3, minimum_note_length=80)
+    notes = [(float(s), float(e), int(p), int(127 * min(1.0, float(a)))) for s, e, p, a, *_ in ev]
+    tempo, bt = librosa.beat.beat_track(y=y, sr=sr, units='time')
+    tempo = float(np.atleast_1d(tempo)[0])
+    while tempo > 170: tempo /= 2
+    while tempo < 60: tempo *= 2
+    beats = list(bt)
+    if len(beats) < 16: raise ValueError('박을 찾지 못했습니다')
+    # 마디 첫 박 위상: 낮은 음역 에너지가 가장 큰 위상(0~3)
+    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=512)); low = S[:int(2048 * 200 / sr)].sum(0)
+    fr = librosa.time_to_frames(beats, sr=sr, hop_length=512).clip(0, len(low) - 1)
+    phase = int(np.argmax([low[fr[k::4]].mean() for k in range(4)]))
+    beats = beats[phase:]
+    chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=512)
+    return [{'name': 'audio', 'prog': 0, 'notes': notes}], beats, tempo, (chroma, sr, 512)
+
+# ═══════════ 시간 → 16분음표 격자 ═══════════
+def make_grid(beats):
+    import numpy as np
+    b = np.array(beats, dtype=float)
+    if len(b) < 2: raise ValueError('박 정보 부족')
+    d = b[-1] - b[-2]
+    def t16(sec):
+        if sec <= b[0]: return int(round((sec - b[0]) / (b[1] - b[0]) * 4))
+        if sec >= b[-1]: return int(round((len(b) - 1 + (sec - b[-1]) / d) * 4))
+        i = int(np.searchsorted(b, sec) - 1)
+        return int(round((i + (sec - b[i]) / (b[i + 1] - b[i])) * 4))
+    return t16
+
+# ═══════════ 멜로디 고르기 ═══════════
+def poly_ratio(notes):
+    ns = sorted(notes); over = 0
+    for a, b in zip(ns, ns[1:]):
+        if b[0] < a[1] - 0.05: over += 1
+    return over / max(1, len(ns) - 1)
+
+def pick_melody(tracks, beats):
+    span = (beats[-1] - beats[0]) or 1; nb = len(beats)
+    named = [t for t in tracks if any(h in t['name'] for h in MEL_HINT)]
+    if named and len(tracks) > 1: return max(named, key=lambda t: len(t['notes'])), [t for t in tracks if t is not max(named, key=lambda t: len(t['notes']))]
+    if len(tracks) > 1:
+        cands = [t for t in tracks if len(t['notes']) / nb > 0.25 and poly_ratio(t['notes']) < 0.3]
+        if cands:
+            m = max(cands, key=lambda t: st.mean(n[2] for n in t['notes']))
+            return m, [t for t in tracks if t is not m]
+    return None, tracks
+
+def skyline(notes, t16, lo=55):
+    by = collections.defaultdict(list)
+    for s, e, p, v in notes:
+        if p >= lo: by[t16(s)].append((p, t16(e), v))
+    out = []
+    for t in sorted(by):
+        p, e, v = max(by[t])
+        if out and out[-1]['t'] + out[-1]['d'] > t: out[-1]['d'] = max(1, t - out[-1]['t'])
+        if out and t - out[-1]['t'] < 1: continue
+        out.append({'t': t, 'd': max(1, min(e - t, 16)), 'p': p, 'v': v})
+    # 너무 크게 튀는 고립음(배음 오검출) 버리기
+    clean = []
+    for i, m in enumerate(out):
+        nb = [x['p'] for x in out[max(0, i - 2):i + 3] if x is not m]
+        if nb and abs(m['p'] - st.median(nb)) > 14: continue
+        clean.append(m)
+    return clean
+
+# ═══════════ 조성·코드 ═══════════
+TEMPL = {'M': [0, 4, 7], 'm': [0, 3, 7], '7': [0, 4, 7, 10], 'M7': [0, 4, 7, 11], 'm7': [0, 3, 7, 10], 'sus4': [0, 5, 7], 'dim': [0, 3, 6]}
+PEN = {'M': 0, 'm': 0, '7': .06, 'M7': .06, 'm7': .05, 'sus4': .08, 'dim': .1}
+def match_chord(h, bass_pc=None):
+    tot = sum(h)
+    if tot <= 0: return None
+    best = None
+    for r in range(12):
+        for q, iv in TEMPL.items():
+            inn = sum(h[(r + i) % 12] for i in iv) / tot
+            miss = sum(1 for i in iv if h[(r + i) % 12] < 0.04 * tot) / len(iv)
+            sc = inn - 0.5 * miss - PEN[q] + (0.08 if bass_pc == r else 0)
+            if best is None or sc > best[0]: best = (sc, r, q)
+    return best[1], best[2]
+
+def analyze_song(path):
+    ext = os.path.splitext(path)[1].lower()
+    tracks, beats, tempo, chroma = (load_midi if ext in MIDI_EXT else load_score if ext in SCORE_EXT else load_audio)(path)
+    t16 = make_grid(beats)
+    if chroma is not None and tempo >= 110:
+        # 두 배 빠르기 오검출: 멜로디 음 간격 중앙값이 4분음표 이상이면(느린 곡을 8분음표 박으로 잡은 것) 박을 하나 건너 쓴다
+        sk = skyline(tracks[0]['notes'], t16, lo=60)
+        ioi = [b2['t'] - a2['t'] for a2, b2 in zip(sk, sk[1:]) if 0 < b2['t'] - a2['t'] <= 16]
+        if ioi and st.median(ioi) >= 4: beats = beats[::2]; tempo /= 2; t16 = make_grid(beats)
+    mel_tr, acc = pick_melody(tracks, beats) if chroma is None else (None, tracks)
+    allnotes = [n for t in tracks for n in t['notes']]
+    mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else skyline(allnotes, t16, lo=58 if chroma is None else 60)
+    # 조성
+    hist = [0.0] * 12
+    for s, e, p, v in allnotes: hist[p % 12] += max(.05, e - s)
+    tonic, mode = AP.estimate_key(hist)
+    ref = tonic if mode == 'major' else (tonic + 3) % 12
+    # 반마디 코드
+    end16 = max(t16(e) for _, e, _, _ in allnotes)
+    nb = max(1, (end16 + 15) // 16); ch = []
+    acc_notes = [(t16(s), t16(e), p, v) for t in acc for s, e, p, v in t['notes']] if acc else []
+    mel_w = [(m['t'], m['t'] + m['d'], m['p'], m['v']) for m in mel_raw]
+    if chroma is not None:
+        import numpy as np, librosa
+        C, sr, hop = chroma; ft = librosa.frames_to_time(np.arange(C.shape[1]), sr=sr, hop_length=hop)
+    for h0 in range(0, nb * 16, 8):
+        h = [0.0] * 12; low = None
+        if chroma is not None:
+            a = beats[0] + 0; i0, i1 = h0 // 4, h0 // 4 + 2
+            if i1 >= len(beats): break
+            sl = (ft >= beats[i0]) & (ft < beats[i1])
+            if sl.any(): h = list(C[:, sl].mean(1))
+            ls = [n for n in acc_notes if n[0] < h0 + 8 and n[1] > h0 and n[2] < 55]
+            if ls: low = min(ls, key=lambda n: n[2])[2] % 12; h[low] += 0.3 * max(h)
+        else:
+            for a, b, p, v in acc_notes + [(a, b, p, v) for a, b, p, v in mel_w]:
+                ov = min(b, h0 + 8) - max(a, h0)
+                if ov > 0: h[p % 12] += ov * (0.5 if (a, b, p, v) in mel_w else 1.0) * (1.6 if p < 55 else 1.0)
+            ls = [n for n in acc_notes if n[0] < h0 + 8 and n[1] > h0]
+            if ls: low = min(ls, key=lambda n: n[2])[2] % 12
+        m = match_chord(h, low)
+        if m is None: c = None
+        else:
+            r, q = m; c = {'deg': (r - ref) % 12, 'q': q, 'bass': None if low is None or low == r or (low - r) % 12 not in (4, 3, 7) else (low - r) % 12}
+            if c['bass'] is not None and q in ('7', 'M7', 'm7', 'dim', 'sus4'): c['bass'] = None
+        if ch and c and ch[-1]['c'] and AP.tok_str(ch[-1]['c']) == AP.tok_str(c): ch[-1]['d'] += 8
+        else: ch.append({'t': h0, 'd': 8, 'c': c})
+    ch = [x for x in ch if x['c'] is not None]
+    mel = [{'t': m['t'], 'd': m['d'], 'p': m['p'] - ref} for m in mel_raw if m['t'] >= 0]
+    return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline'), 'vel': mel_raw}
+
+# ═══════════ 섹션 나누기 ═══════════
+def segment(song, thr=0.35, CW=0.35, band=2.0):
+    """4마디 블록 → 비슷한 블록끼리 같은 글자(코드 근음 + 멜로디 음이름 격자) → 멜로디 적은 앞·뒤는 인트로·아웃트로
+    → 후렴 = 여러 번 나오고 음역이 높은 글자, 벌스 = 첫 후렴 앞의 반복 글자 → 같은 역할 연속 구간을 8마디 섹션으로.
+    (POP909 사람 구조 라벨과 마디 단위로 맞춰 본 일치율: docs/GRAMMAR.md §13)"""
+    nb = song['bars']; B = 4; nblk = nb // B
+    if nblk < 2: return [{'L': 'A', 'b0': 0, 'n': nb, 'role': 'chorus'}]
+    import bisect
+    starts = [c['t'] for c in song['ch']]
+    def root_at(t):
+        i = bisect.bisect_right(starts, t) - 1
+        return song['ch'][i]['c']['deg'] if i >= 0 and t < song['ch'][i]['t'] + song['ch'][i]['d'] else None
+    feats = []
+    for k in range(nblk):
+        a = k * B * 16
+        mel = [m for m in song['mel'] if a <= m['t'] < a + B * 16]
+        grid = [None] * (B * 8)
+        for m in mel:
+            for g in range((m['t'] - a) // 2, min(B * 8, (m['t'] + m['d'] - a + 1) // 2)): grid[g] = m['p'] % 12
+        feats.append({'ch': [root_at(a + h * 8) for h in range(B * 2)], 'grid': grid, 'n': len(mel), 'pitch': st.mean([m['p'] for m in mel]) if mel else None})
+    def sim(x, y):
+        c = sum(a == b for a, b in zip(x['ch'], y['ch'])) / len(x['ch'])
+        both = [(a, b) for a, b in zip(x['grid'], y['grid']) if a is not None or b is not None]
+        m = sum(a == b for a, b in both) / len(both) if both else 1
+        return CW * c + (1 - CW) * m
+    melodic = [f['n'] >= 5 for f in feats]
+    first = next((i for i, v in enumerate(melodic) if v), nblk); last = max((i for i, v in enumerate(melodic) if v), default=-1)
+    if last < first: return [{'L': 'A', 'b0': 0, 'n': nb, 'role': 'chorus'}]
+    reps, lab = [], [None] * nblk
+    for k in range(first, last + 1):
+        f = feats[k]
+        best = max(range(len(reps)), key=lambda j: sim(f, feats[reps[j]]), default=None)
+        if best is not None and sim(f, feats[reps[best]]) >= thr: lab[k] = best
+        else: reps.append(k); lab[k] = len(reps) - 1
+    cnt = collections.Counter(lab[first:last + 1])
+    pitch = collections.defaultdict(list)
+    for k in range(first, last + 1):
+        if feats[k]['pitch'] is not None: pitch[lab[k]].append(feats[k]['pitch'])
+    allp = [p for v in pitch.values() for p in v]; med = st.median(allp) if allp else 60
+    rep_l = [L for L in cnt if cnt[L] >= 2]
+    score = {L: (st.mean(pitch[L]) - med if pitch[L] else -9) + 0.6 * min(cnt[L], 4) for L in rep_l}
+    role = [None] * nblk
+    if score:
+        top = max(score.values())
+        ch_set = {L for L in rep_l if score[L] >= top - band and (not pitch[L] or st.mean(pitch[L]) >= med - 0.5)}
+        for k in range(first, last + 1):
+            if lab[k] in ch_set: role[k] = 'chorus'
+        # 후렴 사이 한 블록 틈 메우기
+        for k in range(first + 1, last):
+            if role[k] is None and role[k - 1] == 'chorus' and role[k + 1] == 'chorus' and k - 2 >= 0 and role[k - 2] == 'chorus': role[k] = 'chorus'
+        fc = next((k for k in range(first, last + 1) if role[k] == 'chorus'), last + 1)
+        v_set = {lab[k] for k in range(first, fc) if cnt[lab[k]] >= 2 and lab[k] not in ch_set}
+        if not v_set and fc > first: v_set = {lab[first]}
+        for k in range(first, last + 1):
+            if role[k] is None and lab[k] in v_set: role[k] = 'verse'
+    else:
+        for k in range(first, last + 1): role[k] = 'chorus' if k >= (first + last + 1) // 2 else 'verse'
+    for k in range(first, last + 1):
+        if role[k] is None: role[k] = 'other'
+    for k in range(nblk):
+        if k < first: role[k] = 'intro'
+        elif k > last: role[k] = 'outro'
+    out = []; k = 0; Lmap = {'verse': 'A', 'chorus': 'B', 'intro': 'i', 'outro': 'o'}; other_n = 0
+    while k < nblk:
+        r = role[k]; e = k
+        while e + 1 < nblk and role[e + 1] == r: e += 1
+        n_bl = e - k + 1
+        if r == 'other':
+            other_n += 1; L = chr(ord('C') + min(other_n - 1, 20))
+        else: L = Lmap[r]
+        if r in ('intro', 'outro'): out.append({'L': L, 'b0': k * B, 'n': n_bl * B, 'role': r})
+        else:
+            for c0 in range(0, n_bl, 2):
+                out.append({'L': L, 'b0': (k + c0) * B, 'n': min(2, n_bl - c0) * B, 'role': None if r == 'other' else r})
+        k = e + 1
+    if nb > nblk * B and out: out[-1]['n'] += nb - nblk * B
+    AP.assign_roles(out, lambda L: {'A': 'verse', 'B': 'chorus', 'i': 'intro', 'o': 'outro'}.get(L))
+    return out
+
+# ═══════════ 카테고리 통계 ═══════════
+LIST_KEYS = ('section_progressions', 'cadence_formulas', 'bar_rhythms', 'form_templates')
+def item_keys(S):
+    """목록 항목 열쇠(같은 곡 안 중복은 한 번)"""
+    ks = set()
+    for k in ('section_progressions', 'cadence_formulas', 'bar_rhythms'):
+        for sub, lst in (S.get(k) or {}).items():
+            for e in lst: ks.add((k, sub, json.dumps(e[:-1])))
+    for e in S.get('form_templates') or []: ks.add(('form_templates', '', json.dumps(e[:-1])))
+    return ks
+
+def safe_stats(songs):
+    """stats_timed는 항목이 비면 평균을 못 내므로, 한 곡짜리는 빈 반복 통계를 채워 넣고 돌린다"""
+    try: return AP.stats_timed(songs)
+    except Exception:
+        return None
+
+def category_stats(songs):
+    for s in songs: s['len'] = s['bars'] * 16
+    S = AP.stats_timed([dict(s) for s in songs])
+    # 2곡 이상에서 나온 목록 항목만
+    df = collections.Counter()
+    for s in songs:
+        one = safe_stats([dict(s)])
+        if one: df.update(item_keys(one))
+    keep = {k for k, n in df.items() if n >= 2}
+    dropped = 0
+    for k in ('section_progressions', 'cadence_formulas', 'bar_rhythms'):
+        for sub in list((S.get(k) or {}).keys()):
+            before = len(S[k][sub]); S[k][sub] = [e for e in S[k][sub] if (k, sub, json.dumps(e[:-1])) in keep]; dropped += before - len(S[k][sub])
+            if not S[k][sub]: del S[k][sub]
+    if 'form_templates' in S:
+        before = len(S['form_templates']); S['form_templates'] = [e for e in S['form_templates'] if ('form_templates', '', json.dumps(e[:-1])) in keep]; dropped += before - len(S['form_templates'])
+    S['tempo']['all'] = sorted(s['tempo'] for s in songs)
+    S['dropped_single_song_items'] = dropped
+    return S
+
+ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII']
+def roman(tok, mode):
+    d, rest = tok.split(':'); d = int(d); q = rest.split('/')[0]
+    if mode == 'minor': d = (d - 9) % 12   # 나란한조 장조 기준 → 단조 으뜸음 기준
+    r = ROMAN[d]
+    if q.startswith('m') and not q.startswith('M'): r = r.lower(); q = q[1:]
+    return r + ({'M': '', 'dim': '°'}.get(q, q))
+
+def report(cid, meta, songs, S, fails):
+    mmode = 'minor' if S['tempo']['minor_share'] > 0.5 else 'major'
+    L = [f"## {meta.get('name', cid)} (`{cid}`)", '',
+         f"- 분석한 곡: {len(songs)}곡" + (f" (읽지 못한 파일 {len(fails)}개)" if fails else '') + f" · 멜로디 출처: " + ', '.join(f'{k} {v}' for k, v in collections.Counter(s['mel_src'] if s['mel_src'] in ('skyline', 'audio') else '트랙' for s in songs).items()),
+         f"- 템포: {S['tempo']['all']} → 중앙값 {S['tempo']['q'][1]:.0f} BPM · 단조 비율 {S['tempo']['minor_share']:.0%}",
+         f"- 마디당 음 수: " + ', '.join(f'{k} {v}' for k, v in S.get('notes_per_bar', {}).items()),
+         f"- 강박 코드톤 {S['chordtone_strong']:.0%} · 음정: 같은 음 {S['interval_shares']['repeat']:.0%}, 2도 이내 {S['interval_shares']['step']:.0%}, 5도 이상 도약 {S['interval_shares']['leap5plus']:.0%} · 음역 중앙값 {S['range_semitones']['median']}반음",
+         f"- 반복: 4마디 뒤 리듬 반복 {S['repeat']['lag4_rhythm']:.0%}" + (f", 같은 섹션 다시 나올 때 그대로인 마디 {S['repeat']['same_letter_bar_exact']:.0%}" if S['repeat']['same_letter_bar_exact'] is not None else ''),
+         f"- 프레이즈 끝 으뜸·딸림화음 {S['phrase_end_tonic_dominant']:.0%}" if S.get('phrase_end_tonic_dominant') is not None else '- 프레이즈 끝: 자료 부족']
+    for role in ('verse', 'chorus', 'pre', 'bridge'):
+        P = (S.get('section_progressions') or {}).get(role)
+        if P: L.append(f"- {({'verse': '벌스', 'chorus': '후렴', 'pre': '프리코러스', 'bridge': '브리지'})[role]} 진행(2곡 이상 공통, 반마디 단위): " + ' / '.join(' '.join(roman(t, mmode) for t in p.split()[:8]) for p, _ in P[:3]))
+    big = sorted(S.get('chord_bigram', []), key=lambda e: -e[2])[:6]
+    if big: L.append('- 자주 나오는 코드 이동: ' + ', '.join(f"{roman(a, mmode)}→{roman(b, mmode)}" for a, b, _ in big))
+    cads = [(k, v) for k, v in (S.get('cadence_formulas') or {}).items() if k.startswith('any_') and v]
+    for k, v in cads[:2]: L.append(f"- 종지({'단조' if 'minor' in k else '장조'}): " + ' / '.join(' '.join(roman(t, mmode) for t in f.split()) for f, _ in v[:3]))
+    if S['dropped_single_song_items']: L.append(f"- 한 곡에서만 나온 진행·리듬 {S['dropped_single_song_items']}개는 원곡 재현을 막으려고 버렸습니다.")
+    return '\n'.join(L) + '\n'
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument('root'); ap.add_argument('--only'); ap.add_argument('--report', default=os.path.join(HERE, '..', 'docs', 'STYLES.md'))
+    ap.add_argument('--keep', action='store_true', help='이번에 분석하지 않은 기존 카테고리 통계를 남긴다')
+    ap.add_argument('--out-dir', help='시험용: 저장소 대신 이 폴더에 style_stats.json·style_stats.js를 쓴다')
+    a = ap.parse_args()
+    global OUT, OUT_JS
+    if a.out_dir: OUT = os.path.join(a.out_dir, 'style_stats.json'); OUT_JS = os.path.join(a.out_dir, 'style_stats.js')
+    out = {'version': 1, 'note': '사용자 샘플에서 뽑은 통계만 수록(원곡 음표열·코드열 없음, 2곡 이상 공통 항목만).', 'styles': {}}
+    if a.keep and os.path.exists(OUT): out['styles'] = json.load(open(OUT, encoding='utf-8')).get('styles', {})
+    only = set(a.only.split(',')) if a.only else None
+    reps = ['# 샘플 분석 보고서', '', '`tools/analyze_samples.py`가 만든 카테고리별 규칙 요약. 로마 숫자는 그 카테고리 주 조성(장조면 장조 으뜸음, 단조면 단조 으뜸음) 기준.', '']
+    for cid in sorted(os.listdir(a.root)):
+        d = os.path.join(a.root, cid)
+        if not os.path.isdir(d) or (only and cid not in only): continue
+        meta = json.load(open(os.path.join(d, 'style.json'), encoding='utf-8')) if os.path.exists(os.path.join(d, 'style.json')) else {}
+        songs, fails = [], []
+        for fn in sorted(os.listdir(d)):
+            if not fn.lower().endswith(MIDI_EXT + SCORE_EXT + AUDIO_EXT): continue
+            try:
+                s = analyze_song(os.path.join(d, fn))
+                if s['bars'] < 4 or len(s['mel']) < 8 or len(s['ch']) < 2: raise ValueError('너무 짧거나 멜로디·코드를 찾지 못함')
+                s['secs'] = segment(s); s['id'] = fn
+                songs.append(s)
+                print(f"  {cid}/{fn}: {s['tempo']}BPM {'단조' if s['mode'] == 'minor' else '장조'} {s['bars']}마디 멜로디 {len(s['mel'])}음({s['mel_src']}) 형식 " + ' '.join(f"{x['L']}{x['n']}:{x['role']}" for x in s['secs']), file=sys.stderr)
+            except Exception as e:
+                fails.append((fn, str(e))); print(f'  {cid}/{fn}: 건너뜀 — {e}', file=sys.stderr)
+        if not songs: print(f'{cid}: 분석된 곡 없음', file=sys.stderr); continue
+        for s in songs: s.pop('vel', None)
+        S = category_stats(songs)
+        S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight') if k in meta}
+        out['styles'][cid] = S
+        reps.append(report(cid, meta, songs, S, fails))
+    os.makedirs(os.path.dirname(OUT), exist_ok=True)
+    json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
+    with open(OUT_JS, 'w', encoding='utf-8') as f:
+        f.write('/* 생성 파일 — tools/analyze_samples.py 산출물. 손으로 고치지 말 것. 사용자 샘플 카테고리 통계만 수록(원곡 음표열 없음). */\n')
+        f.write('var STYLE_STATS=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + ';\n')
+    if a.report:
+        open(a.report, 'w', encoding='utf-8').write('\n'.join(reps))
+    print('\n'.join(reps))
+
+if __name__ == '__main__':
+    main()

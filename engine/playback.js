@@ -23,7 +23,14 @@ const Playback = (() => {
     violin: { font: 'FluidR3_GM', inst: 'violin', lo: 55, hi: 100 },
     cleangtr: { font: 'FluidR3_GM', inst: 'electric_guitar_clean', lo: 40, hi: 84 },
     odgtr: { font: 'FluidR3_GM', inst: 'overdriven_guitar', lo: 40, hi: 88 },
-    pickbass: { font: 'FluidR3_GM', inst: 'electric_bass_pick', lo: 28, hi: 60 }
+    pickbass: { font: 'FluidR3_GM', inst: 'electric_bass_pick', lo: 28, hi: 60 },
+    glock: { font: 'FluidR3_GM', inst: 'glockenspiel', lo: 72, hi: 104 }, marimba: { font: 'FluidR3_GM', inst: 'marimba', lo: 48, hi: 96 },
+    steelgtr: { font: 'FluidR3_GM', inst: 'acoustic_guitar_steel', lo: 40, hi: 84 }, pizz: { font: 'FluidR3_GM', inst: 'pizzicato_strings', lo: 36, hi: 88 },
+    harp: { font: 'FluidR3_GM', inst: 'orchestral_harp', lo: 36, hi: 96 }, timpani: { font: 'FluidR3_GM', inst: 'timpani', lo: 36, hi: 60 },
+    choir: { font: 'FluidR3_GM', inst: 'choir_aahs', lo: 48, hi: 84 }, trumpet: { font: 'FluidR3_GM', inst: 'trumpet', lo: 52, hi: 88 },
+    tuba: { font: 'FluidR3_GM', inst: 'tuba', lo: 28, hi: 60 }, horn: { font: 'FluidR3_GM', inst: 'french_horn', lo: 40, hi: 80 },
+    brass: { font: 'FluidR3_GM', inst: 'brass_section', lo: 40, hi: 84 }, bassoon: { font: 'FluidR3_GM', inst: 'bassoon', lo: 32, hi: 72 },
+    clarinet: { font: 'FluidR3_GM', inst: 'clarinet', lo: 48, hi: 92 }, whistle: { font: 'FluidR3_GM', inst: 'whistle', lo: 60, hi: 96 }
   };
   /* 장르 → 트랙별 음원(샘플 이름 · 신스 대체 이름) */
   const SOUND = {
@@ -39,7 +46,12 @@ const Playback = (() => {
   /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
   const LEAD_SND = { egtr: ['odgtr', 'saw'], violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
     celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'] };
-  const sndFor = s => { const b = SOUND[s.genre] || SOUND.ballad; return s.leadOverride && LEAD_SND[s.lead] ? Object.assign({}, b, { melody: LEAD_SND[s.lead] }) : b; };
+  const sndFor = s => {
+    /* 카테고리가 악기 목록(song.inst)을 주면 그것으로, 아니면 장르별 SOUND */
+    const I = typeof SongSketch !== 'undefined' ? SongSketch.INST : null;
+    let b = SOUND[s.genre] || SOUND.ballad;
+    if (s.inst && I) { b = Object.assign({}, SOUND.ballad); for (const k of ['melody', 'keys', 'pad', 'bass', 'counter']) if (s.inst[k] && I[s.inst[k]]) b[k] = [I[s.inst[k]][1], I[s.inst[k]][2]]; if (!s.inst.counter) b.counter = b.melody; return b; }
+    return s.leadOverride && LEAD_SND[s.lead] ? Object.assign({}, b, { melody: LEAD_SND[s.lead] }) : b; };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
   /* 음질: 'sf' = GeneralUser GS 사운드폰트(SpessaSynth, 기본, GitHub 데모에서만), 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
@@ -71,7 +83,7 @@ const Playback = (() => {
 
   /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
      곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
-  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.7',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
   const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
   function loadSF() {
     if (SF.ready) return SF.ready;
@@ -121,7 +133,7 @@ const Playback = (() => {
   function makeBuses() {
     for (const b of Object.values(buses)) { try { b.g.disconnect(); } catch (_) {} }
     buses = {};
-    const send = Math.min(.8, ({ ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3, rock: .14 }[song.genre] || .2) + (song.dreamy ? .3 : 0));
+    const send = Math.min(.8, (song.reverb ?? ({ ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3, rock: .14 }[song.genre] || .2)) + (song.dreamy ? .3 : 0));
     for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : LEVEL[k]; const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
   }
 
@@ -151,6 +163,9 @@ const Playback = (() => {
     else if (n === 'ohat') noise(7000, 0, .22, .3);
     else if (n === 'clap') { for (const dt of [0, .012, .024]) noise(0, 1500, .12 + dt, .45); }
     else if (n === 'crash') noise(5000, 0, 1.3, .35);
+    else if (n === 'tomL' || n === 'tomM' || n === 'tomH') { const f0 = { tomL: 110, tomM: 150, tomH: 200 }[n], o = ctx.createOscillator(), gg = ctx.createGain(); o.frequency.setValueAtTime(f0, t); o.frequency.exponentialRampToValueAtTime(f0 * .55, t + .25); gg.gain.setValueAtTime(vel, t); gg.gain.exponentialRampToValueAtTime(.001, t + .35); o.connect(gg); gg.connect(g); o.start(t); o.stop(t + .4); }
+    else if (n === 'shaker') noise(6000, 0, .05, .22);
+    else if (n === 'tamb') { noise(8000, 0, .12, .3); noise(0, 5000, .08, .2); }
   }
   /* 샘플 한 음: 가장 가까운 샘플을 playbackRate로 맞춘다 */
   function sample(bank, dest, t, m, dur, vel, rel) {
@@ -168,7 +183,7 @@ const Playback = (() => {
     events = [];
     for (const k of ['melody', 'counter', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
       if (k === 'drums') { events.push({ k, t: e.t, n: e.n, v: e.v }); continue; }
-      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t, d: e.d, p, v: e.v, strings: e.inst === 'strings' });
+      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t + (song.swing && e.t % 4 === 2 ? song.swing * 0.67 : 0), d: e.d, p, v: e.v, strings: e.inst === 'strings' && !song.inst });
     }
     events.sort((a, b) => a.t - b.t);
   }

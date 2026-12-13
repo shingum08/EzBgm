@@ -2,7 +2,7 @@
 import { SoundBankLoader } from 'spessasynth_core';
 import fs from 'fs';
 const [src, dst] = process.argv.slice(2);
-const KEEP = new Set([0, 4, 8, 11, 14, 24, 27, 29, 30, 33, 34, 38, 40, 46, 48, 49, 65, 73, 80, 81, 89]);
+const KEEP = new Set([0, 4, 8, 9, 11, 12, 14, 24, 25, 27, 29, 30, 33, 34, 38, 40, 45, 46, 47, 48, 49, 52, 56, 58, 60, 61, 65, 70, 71, 73, 78, 80, 81, 89]);
 const buf = fs.readFileSync(src);
 const sb = SoundBankLoader.fromArrayBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 console.log('presets', sb.presets.length, 'samples', sb.samples.length);

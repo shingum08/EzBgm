@@ -53,6 +53,22 @@ console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2])
  for(const [t,id] of [['피아노 반주에 바이올린 멜로디','violin'],['뉴에이지 피아노',undefined],['기타 등등 신나는 댄스',undefined],['통기타 감성 발라드','guitar'],['칩튠 게임 bgm','square']])if(SS.parsePrompt(t).lead!==id)throw 'lead parse '+t;
  for(const [t,g,dr] of [['몽환적인 미디움 락','rock',true],['몽환적인 앰비언트','ambient',true],['몽환적인 분위기','ambient',true],['기록하고 싶은 발라드','ballad',false],['하드록 밴드','rock',false],['연락이 끊긴 밤의 팝','pop',false],['몽환적인 시티팝','citypop',true]]){const o=SS.parsePrompt(t);if(o.genre!==g||!!o.dreamy!==dr)throw 'genre parse '+t+' '+JSON.stringify(o)}
  console.log('멜로디 악기 검사 통과')}
+// 카테고리 예시 문장(칩)이 그 카테고리로 읽히는지
+{const bad=Object.entries(SS.GENRES).filter(([id,g])=>SS.parsePrompt(g.ex).genre!==id).map(([id])=>id);if(bad.length)throw 'category example parse '+bad;console.log('카테고리 예시 문장 '+Object.keys(SS.GENRES).length+'개 인식 통과')}
+// 샘플 카테고리: 같은 스키마 통계를 STYLE_STATS로 넣으면 ① 기존 카테고리에 섞이고 ② 새 카테고리(base 편곡 빌림)가 생긴다 — 실제 통계 대신 중국 통계로 흉내
+{const cn=global.POP_STATS.corpora.cn;
+ global.STYLE_STATS={styles:{lofi:Object.assign({},cn,{n_songs:8,tempo:{q:[70,76,82],minor_share:1},meta:{}}),
+   spacegame:Object.assign({},cn,{n_songs:3,tempo:{q:[100,110,120],minor_share:0},meta:{name:'게임 · 우주 탐험',base:'rpg',group:'game',ex:'광활한 우주 탐험 게임 BGM',keywords:['우주']}})}};
+ SS.registerStyles();
+ const G=SS.GENRES.spacegame;if(!G||G.group!=='game'||G.lead!==SS.GENRES.rpg.lead)throw 'style genre '+JSON.stringify(G);
+ if(SS.parsePrompt('광활한 우주 탐험 게임 BGM').genre!=='spacegame')throw 'style parse';
+ let bad=0;for(let seed=1;seed<=40;seed++){for(const genre of ['lofi','spacegame']){const s=SS.generate({genre,seed});
+   const sty=SS.styleInfo(genre);if(!s.style||s.style.weight!==sty.weight||!(s.refWeights['style:'+genre]>0))bad++;
+   if(s.tempo<sty.tempo[0]||s.tempo>sty.tempo[1])bad++;if(s.mode!==(genre==='lofi'?'minor':'major'))bad++;
+   if(s.diag.chordtoneStrong<1||s.diag.chromatic>0)bad++;if(!s.secs.some(x=>x.role==='chorus'))bad++;}}
+ const off=SS.generate({genre:'lofi',seed:1,style:false});if(off.style)bad++;
+ global.STYLE_STATS={styles:{}};SS.registerStyles();if(SS.GENRES.spacegame)bad++;
+ if(bad)throw 'style checks '+bad;console.log('샘플 카테고리 검사 통과 (기존 카테고리 섞기 · 새 카테고리 등록·문장 인식 · 템포·조 반영 · 강박 코드톤)')}
 // 내보내기 형식: MIDI 헤더, MusicXML 마디 합, zip 서명
 {const s=SS.generate({genre:'citypop',seed:3});const mid=SS.toMidi(s);if(String.fromCharCode(...mid.slice(0,4))!=='MThd')throw 'midi header';
  const xml=SS.toMusicXml(s);const ms=xml.split('<measure ').slice(1);let bad=0;for(const m of ms){const d=[...m.matchAll(/<duration>(\d+)<\/duration>/g)].reduce((a,x)=>a+ +x[1],0);if(d!==16)bad++}

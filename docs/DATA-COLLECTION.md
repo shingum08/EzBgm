@@ -44,3 +44,21 @@
 | C. (선택) 음원 렌더링 | 우리 ABC → YuE2로 음원 | GPU 24GB | ABC 내보내기 |
 
 클라우드 GPU(Colab Pro, RunPod 등)를 쓰셔도 된다. 학습 결과(가중치)만 돌려주시면 엔진에 붙인다.
+
+## 5. 카테고리 샘플 보내기
+
+"이런 느낌의 게임 전투 음악" 같은 기준 곡을 카테고리마다 모아 주시면, 곡들에서 공통 규칙(코드 진행·종지·멜로디 리듬·음정·템포·형식)을 뽑아 그 카테고리 생성에 섞습니다.
+
+| 항목 | 권장 |
+|---|---|
+| 형식 | **MIDI가 가장 정확**(멜로디 트랙 이름에 melody·lead·멜로디가 있으면 더 좋음) > MusicXML·MXL 악보 > 오디오(mp3·wav·m4a·ogg·flac) |
+| 곡 수 | 카테고리당 **5~20곡**. 3곡부터 섞이고(비중 50%), 5곡 이상이면 70% |
+| 오디오 | 연주곡(보컬 없음)이 좋습니다. 보컬 곡은 멜로디가 반주와 섞여 덜 정확합니다. 앞 4분만 씁니다 |
+| 박자 | 4/4만(3/4·6/8은 건너뜀) |
+| 이름 | 대화창에 올릴 때 카테고리를 알려 주세요: 기존 id(battle, boss, dungeon, casual, chiptune, menu, fanfare, gameover, rpg, vlog, lofi, cinematic, docu, corporate, comedy, tech, tropical, horror, hiphop, emotional, ballad, pop, citypop, dance, rock, newage, ambient) 또는 새 카테고리 이름 + 가장 비슷한 기존 카테고리 |
+
+폴더로 정리하면 `samples/<카테고리>/곡.mid`, 새 카테고리는 같은 폴더에 `style.json`을 둡니다:
+```json
+{"name": "게임 · 우주 탐험", "base": "rpg", "group": "game", "ex": "광활한 우주 탐험 게임 BGM", "keywords": ["우주", "스페이스"]}
+```
+분석 결과 요약은 `docs/STYLES.md`에 남고, 앱의 카테고리 칩에 ✦가 붙습니다. 저장소에는 통계만 들어가고 샘플 파일·곡 이름은 들어가지 않습니다.

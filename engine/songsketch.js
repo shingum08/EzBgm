@@ -10,6 +10,8 @@
 'use strict';
 const SongSketch = (() => {
   const RAW = () => (typeof POP_STATS !== 'undefined' ? POP_STATS : globalThis.POP_STATS);
+  /* 사용자 샘플 카테고리 통계(tools/analyze_samples.py 산출물). 없으면 빈 묶음 */
+  const STY = () => ((typeof STYLE_STATS !== 'undefined' ? STYLE_STATS : globalThis.STYLE_STATS) || { styles: {} }).styles || {};
 
   /* ── 참고 자료 비중 ── */
   const REFS = {
@@ -56,10 +58,13 @@ const SongSketch = (() => {
   function stats(ref) {
     const w = refWeights(ref), key = JSON.stringify(w);
     if (blendCache.has(key)) return blendCache.get(key);
-    const C = RAW().corpora, names = Object.keys(C);
+    const C = Object.assign({}, RAW().corpora);
+    for (const [id, St] of Object.entries(STY())) C['style:' + id] = St;   /* 샘플 카테고리 통계도 같은 스키마로 섞는다 */
+    const names = Object.keys(C);
     const b = mix(names.map(n => C[n]), names.map(n => w[n] || 0), 'root', null);
     /* 화성 출처: 박자 없는 섹션 루프(한국·일본 코드표) 대 실측 진행(일본 RWC·중국). 일본은 두 갈래를 반씩 */
-    const loopW = (w.kr || 0) + 0.5 * (w.jp || 0), progW = 0.5 * (w.jp || 0) + (w.cn || 0);
+    const styW = Object.keys(w).filter(k => k.startsWith('style:')).reduce((a, k) => a + w[k], 0);   /* 샘플 통계는 박자 있는 실측 진행 */
+    const loopW = (w.kr || 0) + 0.5 * (w.jp || 0), progW = 0.5 * (w.jp || 0) + (w.cn || 0) + styW;
     b.loopShare = loopW + progW > 0 ? loopW / (loopW + progW) : 0;
     b.weights = w;
     b.sources = names.filter(n => (w[n] || 0) > 0).map(n => ({ id: n, w: w[n], source: C[n].source, license: C[n].license }));
@@ -78,15 +83,47 @@ const SongSketch = (() => {
   const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
   /* ── 장르 ── */
+  /* ── 악기 목록: [GM 프로그램, 샘플 묶음 이름, 대체 신스] — 카테고리는 이 이름으로 트랙 악기를 고른다 ── */
+  const INST = {
+    piano: [0, 'piano', 'piano'], epiano: [4, 'epiano', 'epiano'], celesta: [8, 'celesta', 'bell'], glock: [9, 'glock', 'bell'], vibes: [11, 'vibes', 'bell'],
+    marimba: [12, 'marimba', 'pluck'], bell: [14, 'celesta', 'bell'], nylon: [24, 'nylon', 'pluck'], steel: [25, 'steelgtr', 'pluck'], cleangtr: [27, 'cleangtr', 'pluck'],
+    odgtr: [29, 'odgtr', 'saw'], fbass: [33, 'ebass', 'bass'], pbass: [34, 'pickbass', 'bass'], sbass: [38, 'synthbass', 'bass'], violin: [40, 'violin', 'flute'],
+    pizz: [45, 'pizz', 'pluck'], harp: [46, 'harp', 'pluck'], timpani: [47, 'timpani', 'bass'], strings: [48, 'strings', 'strings'], choir: [52, 'choir', 'pad'],
+    trumpet: [56, 'trumpet', 'saw'], tuba: [58, 'tuba', 'bass'], horn: [60, 'horn', 'flute'], brass: [61, 'brass', 'saw'], sax: [65, 'alto', 'square'],
+    bassoon: [70, 'bassoon', 'square'], clarinet: [71, 'clarinet', 'flute'], flute: [73, 'flute', 'flute'], whistle: [78, 'whistle', 'flute'],
+    square: [80, 'squarelead', 'square'], saw: [81, 'sawlead', 'saw'], warmpad: [89, 'warmpad', 'pad']
+  };
+  /* 카테고리 묶음(앱의 고르기 화면) */
+  const GROUPS = { pop: '대중가요', game: '게임', media: '영상·미디어', mood: '무드·힐링' };
   const GENRES = {
-    ballad:  { name: '발라드', tempo: [62, 78], minor: 0.55, harm: 'asis', rhyT: 'slow', drums: 'ballad', bass: 'ballad', comp: 'arp', pad: 'strings', lead: 'flute', keyChange: 0.5, sparse: 0.05, center: 67 },
-    pop:     { name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
-    citypop: { name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
-    dance:   { name: '댄스 팝', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
-    newage:  { name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.2, center: 72, counter: 'piano' },
-    rock:    { name: '미디엄 록', tempo: [92, 128], minor: 0.4, harm: 'rock', rhyT: 'mid', drums: 'rock', bass: 'rock', comp: 'gtr', pad: 'odgtr', lead: 'egtr', keyChange: 0.35, sparse: 0, center: 69 },
-    rpg:     { name: '감성 게임 OST', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
-    ambient: { name: '뉴에이지 앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.4, center: 74, counter: 'vibes' }
+    ballad:  { group: 'pop', ex: '비 오는 밤에 듣는 애절한 발라드, 마지막 후렴에서 전조', name: '발라드', tempo: [62, 78], minor: 0.55, harm: 'asis', rhyT: 'slow', drums: 'ballad', bass: 'ballad', comp: 'arp', pad: 'strings', lead: 'flute', keyChange: 0.5, sparse: 0.05, center: 67 },
+    pop:     { group: 'pop', ex: '산뜻하고 밝은 미디엄 팝, 풀버전', name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
+    citypop: { group: 'pop', ex: '여름밤 드라이브 시티팝, 그루비하게', name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
+    dance:   { group: 'pop', ex: '신나는 댄스 팝, 운동할 때', name: '댄스 팝 · 운동', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
+    newage:  { group: 'mood', ex: '잔잔한 뉴에이지 피아노, 새벽 감성', name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.2, center: 72, counter: 'piano' },
+    rock:    { group: 'pop', ex: '몽환적인 미디엄 록, 후렴에서 터지는 기타, 풀버전', name: '미디엄 록', tempo: [92, 128], minor: 0.4, harm: 'rock', rhyT: 'mid', drums: 'rock', bass: 'rock', comp: 'gtr', pad: 'odgtr', lead: 'egtr', keyChange: 0.35, sparse: 0, center: 69 },
+    rpg:     { group: 'game', ex: '아련하고 밝은 판타지 게임 OST, 마을 테마, 풀버전', name: '게임 · 마을·감성', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
+    /* ── v1.8 콘텐츠 카테고리(규칙): 형식·코드·멜로디 통계는 참고 자료 + (있으면) 카테고리 샘플 통계, 편곡·악기·템포는 규칙 ── */
+    battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'violin', inst: { melody: 'violin', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
+    boss:     { group: 'game', ex: '웅장하고 어두운 보스전 BGM', name: '게임 · 보스전', tempo: [150, 176], minor: 1, harm: 'dark', rhyT: 'fast', drums: 'epic', bass: 'octave', comp: 'ostinato', pad: 'choirPad', lead: 'brass', inst: { melody: 'brass', keys: 'strings', pad: 'choir', bass: 'fbass' }, keyChange: 0.1, sparse: 0, center: 66, form: 'loop', reverb: .24 },
+    dungeon:  { group: 'game', ex: '어둡고 신비로운 던전 BGM', name: '게임 · 던전·미스터리', tempo: [68, 88], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'pulse', bass: 'drone', comp: 'pizz', pad: 'slowPad', lead: 'celesta', inst: { melody: 'celesta', keys: 'pizz', pad: 'strings', bass: 'strings' }, keyChange: 0, sparse: 0.35, center: 72, form: 'loop', reverb: .45 },
+    casual:   { group: 'game', ex: '귀엽고 통통 튀는 퍼즐 게임 BGM', name: '게임 · 퍼즐·캐주얼', tempo: [112, 132], minor: 0.15, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'mallet', pad: null, lead: 'glock', inst: { melody: 'glock', keys: 'marimba', bass: 'pizz' }, keyChange: 0.1, sparse: 0, center: 76, form: 'loop', reverb: .16 },
+    chiptune: { group: 'game', ex: '8비트 칩튠 레트로 게임 BGM', name: '게임 · 칩튠 레트로', tempo: [132, 160], minor: 0.35, harm: 'rock', rhyT: 'fast', drums: 'pop', bass: 'octave', comp: 'chip', pad: null, lead: 'square', inst: { melody: 'square', keys: 'square', bass: 'sbass' }, keyChange: 0.3, sparse: 0, center: 74, form: 'loop', reverb: .06 },
+    menu:     { group: 'game', ex: '편안한 게임 메뉴·로비 BGM', name: '게임 · 메뉴·로비', tempo: [88, 104], minor: 0.3, harm: 'jazzy', rhyT: 'mid', drums: 'lofi', bass: 'sub', comp: 'lofi', pad: 'warm', lead: 'vibes', inst: { melody: 'vibes', keys: 'epiano', pad: 'warmpad', bass: 'fbass' }, keyChange: 0, sparse: 0.15, center: 72, form: 'loop', swing: 0.4, reverb: .3 },
+    fanfare:  { group: 'game', ex: '스테이지 클리어 승리 팡파르', name: '게임 · 승리 팡파르', tempo: [108, 132], minor: 0, harm: 'fanfare', rhyT: 'mid', drums: 'march', bass: 'staccato', comp: 'brassStab', pad: 'strings', lead: 'trumpet', inst: { melody: 'trumpet', keys: 'brass', pad: 'strings', bass: 'tuba' }, keyChange: 0, sparse: 0, center: 72, form: 'jingle', reverb: .22 },
+    gameover: { group: 'game', ex: '쓸쓸한 게임오버 짧은 음악', name: '게임 · 게임오버', tempo: [60, 76], minor: 1, harm: 'dark', rhyT: 'slow', drums: null, bass: 'sub', comp: 'arp', pad: 'strings', lead: 'clarinet', inst: { melody: 'clarinet', keys: 'piano', pad: 'strings', bass: 'strings' }, keyChange: 0, sparse: 0.1, center: 68, form: 'jingle', reverb: .4 },
+    vlog:     { group: 'media', ex: '산뜻한 브이로그 어쿠스틱, 휘파람 멜로디', name: '브이로그 · 어쿠스틱', tempo: [96, 116], minor: 0.1, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'pop', comp: 'strum', pad: null, lead: 'whistle', inst: { melody: 'whistle', keys: 'steel', bass: 'fbass', counter: 'glock' }, counter: 'glock', keyChange: 0.1, sparse: 0, center: 74, reverb: .16 },
+    lofi:     { group: 'media', ex: '공부할 때 듣는 로파이, 비 오는 카페', name: '로파이 · 공부', tempo: [72, 88], minor: 0.5, harm: 'jazzy', rhyT: 'slow', drums: 'boombap', bass: 'sub', comp: 'lofi', pad: 'warm', lead: 'piano', inst: { melody: 'piano', keys: 'epiano', pad: 'warmpad', bass: 'fbass' }, keyChange: 0, sparse: 0.3, center: 72, form: 'loop', swing: 0.5, reverb: .28 },
+    cinematic:{ group: 'media', ex: '웅장한 시네마틱 에픽 트레일러', name: '시네마틱 · 에픽', tempo: [76, 96], minor: 0.8, harm: 'dark', rhyT: 'slow', drums: 'epic', bass: 'sub', comp: 'ostinato', pad: 'choirPad', lead: 'horn', inst: { melody: 'horn', keys: 'strings', pad: 'choir', bass: 'strings' }, keyChange: 0.2, sparse: 0.05, center: 66, reverb: .4 },
+    docu:     { group: 'media', ex: '다큐멘터리 잔잔한 피아노와 현악', name: '다큐 · 잔잔', tempo: [64, 80], minor: 0.4, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: 'slowPad', lead: 'piano', inst: { melody: 'piano', keys: 'piano', pad: 'strings', counter: 'piano' }, counter: 'piano', keyChange: 0.05, sparse: 0.2, center: 72, reverb: .38 },
+    corporate:{ group: 'media', ex: '희망찬 기업 광고 인스피레이셔널', name: '광고 · 인스피레이셔널', tempo: [100, 120], minor: 0.05, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'pop', comp: 'piano8', pad: 'strings', lead: 'piano', inst: { melody: 'piano', keys: 'piano', pad: 'strings', bass: 'fbass', counter: 'steel' }, counter: 'steel', keyChange: 0.15, sparse: 0, center: 74, reverb: .22 },
+    comedy:   { group: 'media', ex: '엉뚱하고 코믹한 예능 BGM', name: '예능 · 코믹', tempo: [112, 132], minor: 0.2, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'pizz', pad: null, lead: 'clarinet', inst: { melody: 'clarinet', keys: 'pizz', bass: 'tuba', counter: 'bassoon' }, counter: 'bassoon', keyChange: 0.1, sparse: 0, center: 70, form: 'loop', reverb: .14 },
+    tech:     { group: 'media', ex: '깔끔한 테크 리뷰 일렉트로닉', name: '테크 · 일렉트로닉', tempo: [114, 126], minor: 0.4, harm: 'loop', rhyT: 'mid', drums: 'dance', bass: 'offbeat', comp: 'chip', pad: 'saw', lead: 'saw', inst: { melody: 'saw', keys: 'square', pad: 'warmpad', bass: 'sbass' }, keyChange: 0, sparse: 0.1, center: 72, form: 'loop', reverb: .2 },
+    tropical: { group: 'media', ex: '여행 영상에 어울리는 트로피컬 하우스', name: '여행 · 트로피컬', tempo: [100, 112], minor: 0.3, harm: 'loop', rhyT: 'mid', drums: 'tropical', bass: 'offbeat', comp: 'offbeat', pad: 'warm', lead: 'marimba', inst: { melody: 'marimba', keys: 'epiano', pad: 'warmpad', bass: 'sbass' }, keyChange: 0, sparse: 0, center: 74, reverb: .2 },
+    horror:   { group: 'media', ex: '긴장감 도는 공포 서스펜스', name: '공포 · 서스펜스', tempo: [60, 76], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'heartbeat', bass: 'drone', comp: 'pad', pad: 'choirPad', lead: 'celesta', inst: { melody: 'celesta', keys: 'strings', pad: 'choir', bass: 'strings' }, keyChange: 0, sparse: 0.5, center: 76, reverb: .55 },
+    emotional:{ group: 'mood', ex: '눈물 나는 감동 피아노와 현악', name: '감동 · 추모', tempo: [60, 74], minor: 0.45, harm: 'emo', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: 'slowPad', lead: 'piano', inst: { melody: 'piano', keys: 'piano', pad: 'strings', counter: 'violin' }, counter: 'violin', keyChange: 0.3, sparse: 0.15, center: 72, reverb: .4 },
+    hiphop:   { group: 'media', ex: '그루비한 붐뱁 힙합 비트', name: '힙합 · 붐뱁', tempo: [84, 96], minor: 0.7, harm: 'jazzy', rhyT: 'mid', drums: 'boombap', bass: 'sub', comp: 'lofi', pad: null, lead: 'piano', inst: { melody: 'piano', keys: 'epiano', bass: 'sbass' }, keyChange: 0, sparse: 0.25, center: 70, form: 'loop', swing: 0.35, reverb: .18 },
+    ambient: { group: 'mood', ex: '몽환적인 앰비언트, 명상할 때', name: '앰비언트', tempo: [58, 70], minor: 0.4, harm: 'drone', rhyT: 'slow', drums: null, bass: 'drone', comp: 'pad', pad: 'pad', lead: 'bell', keyChange: 0, sparse: 0.4, center: 74, counter: 'vibes' }
   };
   const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const NOTE_NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -135,18 +172,41 @@ const SongSketch = (() => {
     const t = (text || '').toLowerCase(), o = Object.assign({}, base || {});
     const has = (...ws) => ws.some(w => t.includes(w));
     /* 2000년대 온라인게임·RPG BGM 감성(아련·밝음·몽롱): 피아노 분산화음 + 현악 + 바이올린, 인트로부터 드럼 */
-    /* 장르 이름이 있으면 그것이 먼저다. '몽환·몽롱·드리미'는 분위기 꾸밈(dreamy)이고, 다른 장르 말이 없을 때만 앰비언트 */
-    const rockWord = /(^|[^가-힣])(하드\s*|모던\s*|얼터너티브\s*|펑크\s*|소프트\s*)?(락|록)(?=$|[^가-힣]|으로|이|을|은|는|도|풍|음악|밴드|발라드|사운드)/.test(t) || has('rock', '얼터너티브', '슈게이즈', 'shoegaze', '기타 밴드', '기타 록', '기타 락');
+    /* 카테고리 고르기: ① 장르·카테고리 이름(가장 먼저 나온 것, 같은 자리면 긴 말) ② 없으면 분위기·용도 말(가장 먼저 나온 것)
+       ③ 둘 다 없고 '몽환·몽롱'만 있으면 앰비언트. '몽환·몽롱·드리미'는 어디에든 얹는 분위기 꾸밈(dreamy) */
     if (has('몽환', '몽롱', 'dreamy', '드리미', '슈게이즈', 'shoegaze', '아득')) o.dreamy = true;
-    if (rockWord) o.genre = 'rock';
-    else if (has('게임 ost', '게임ost', '게임 음악', 'rpg', '알피지', 'mmorpg', '판타지', '테일즈위버', '메이플', '라그나로크', '아련', '추억', '노스탤', 'nostalg', '향수')) o.genre = 'rpg';
-    else if (has('앰비언트', 'ambient', '명상', 'meditation')) o.genre = 'ambient';
-    else if (has('뉴에이지', 'new age', 'newage', '피아노 솔로', 'piano solo', '잔잔', '이루마')) o.genre = 'newage';
-    else if (has('시티팝', 'city pop', 'citypop', '펑키', 'funky', '레트로')) o.genre = 'citypop';
-    else if (has('댄스', 'dance', 'edm', '클럽', '신나', 'upbeat', '케이팝', 'k-pop', 'kpop')) o.genre = 'dance';
-    else if (has('발라드', 'ballad', '애절', '감성')) o.genre = 'ballad';
-    else if (has('팝', 'pop', '밴드', 'band')) o.genre = 'pop';
-    else if (o.dreamy && !o.genre) o.genre = 'ambient';
+    const firstHit = table => { let best = null;
+      for (const [id, ws] of table) for (const w of ws) { const m = w instanceof RegExp ? t.match(w) : (t.includes(w) ? { index: t.indexOf(w), 0: w } : null);
+        if (m && (!best || m.index < best.at || (m.index === best.at && m[0].length > best.len))) best = { id, at: m.index, len: m[0].length }; }
+      return best ? best.id : null; };
+    const NAMES = [
+      ...STYLE_NAMES,
+      ['rock', [/(^|[^가-힣])(하드\s*|모던\s*|얼터너티브\s*|펑크\s*|소프트\s*)?(락|록)(?=$|[^가-힣]|으로|이|을|은|는|도|풍|음악|밴드|발라드|사운드)/, 'rock', '얼터너티브', '슈게이즈', 'shoegaze']],
+      ['battle', ['전투', 'battle', '배틀']], ['boss', ['보스', 'boss', '최종전', '마왕']], ['dungeon', ['던전', 'dungeon', '동굴', '유적']],
+      ['casual', ['퍼즐', 'puzzle', '캐주얼', 'casual', '모바일 게임']], ['chiptune', ['칩튠', 'chiptune', '8비트', '8bit', '8-bit', '패미컴', '도트 게임']],
+      ['menu', ['메뉴', '로비', 'lobby', '대기실', '상점']], ['fanfare', ['팡파르', 'fanfare', '승리', '클리어', 'victory', '레벨업', '레벨 업']],
+      ['gameover', ['게임오버', '게임 오버', 'game over', '패배']],
+      ['rpg', ['게임 ost', '게임ost', 'rpg', '알피지', 'mmorpg', '테일즈위버', '메이플', '라그나로크', '마을 테마', '마을']],
+      ['vlog', ['브이로그', 'vlog', '어쿠스틱', 'acoustic']], ['lofi', ['로파이', 'lofi', 'lo-fi']],
+      ['cinematic', ['시네마틱', 'cinematic', '에픽', 'epic', '트레일러', 'trailer', '오케스트라', 'orchestra']], ['docu', ['다큐', 'documentary']],
+      ['corporate', ['광고', '기업', 'corporate', '인스피레이셔널', 'inspirational', '프레젠테이션']], ['comedy', ['예능', '코믹', 'comic', '코미디', 'comedy']],
+      ['tech', ['테크', 'tech', '언박싱', '일렉트로닉', 'electronic']], ['tropical', ['트로피컬', 'tropical']],
+      ['horror', ['공포', 'horror', '호러', '서스펜스', 'suspense', '스릴러', 'thriller']], ['emotional', ['추모', '감동']],
+      ['hiphop', ['힙합', 'hiphop', 'hip-hop', '붐뱁', 'boom bap']], ['ambient', ['앰비언트', 'ambient', '명상', 'meditation']],
+      ['newage', ['뉴에이지', 'new age', 'newage', '피아노 솔로', 'piano solo', '이루마']], ['citypop', ['시티팝', 'city pop', 'citypop']],
+      ['dance', ['댄스', 'dance', 'edm', '클럽', '케이팝', 'k-pop', 'kpop', '운동', 'workout']], ['ballad', ['발라드', 'ballad']], ['pop', ['팝', 'pop']]
+    ];
+    const MOODS = [
+      ['rpg', ['판타지', '아련', '추억', '노스탤', 'nostalg', '향수', '게임 음악']], ['battle', ['긴박', '액션', 'action']], ['dungeon', ['미스터리', 'mystery', '신비']],
+      ['casual', ['귀여운', '귀엽', '통통', '아기자기']], ['chiptune', ['레트로 게임', '고전 게임', '도트']], ['fanfare', ['보상']],
+      ['vlog', ['일상', '산책', '피크닉', '휘파람']], ['lofi', ['공부', 'study', '카페', 'cafe', 'chill']], ['cinematic', ['웅장', '영화']],
+      ['docu', ['자연', '풍경', '내레이션']], ['corporate', ['홍보', '성장', '도전']], ['comedy', ['엉뚱', '장난', '웃긴', '우스꽝']],
+      ['tech', ['리뷰', '미래', '기술']], ['tropical', ['여행', 'travel', '바다', '해변', '휴가', '여름']], ['horror', ['긴장감', '무서운']],
+      ['emotional', ['눈물', '그리움', '회상', '감사']], ['hiphop', ['랩', '비트']], ['ballad', ['애절', '감성']], ['dance', ['신나', 'upbeat']],
+      ['newage', ['잔잔']], ['citypop', ['펑키', 'funky', '레트로']], ['pop', ['밴드', 'band']]
+    ];
+    const g = firstHit(NAMES) || firstHit(MOODS) || (o.dreamy ? 'ambient' : null);
+    if (g) o.genre = g;
     if (has('미디움', '미디엄', 'medium', '미드템포', 'mid tempo', 'midtempo')) o.tempoBias = 0;
     if (has('슬픈', '슬프', '애절', '우울', '쓸쓸', 'sad', 'dark', 'melanch', '단조', 'minor', '이별')) o.mode = 'minor';
     if (has('밝은', '밝게', '행복', '희망', 'happy', 'bright', '장조', 'major', '설레', '따뜻')) o.mode = 'major';
@@ -174,6 +234,12 @@ const SongSketch = (() => {
     const st = S();
     /* 형식 템플릿: [문자, 마디 수, 역할] 열. 역할은 분석 때 정했다(벌스 전에 후렴이 오면 프리코러스, 아니면 브리지).
        한국 코드표는 마디 수가 없어(0) 역할별 실측 길이 분포(일본·중국)에서 뽑는다. 같은 문자의 두 번째부터는 첫 길이를 따른다 */
+    if (opt.form === 'jingle') {
+      /* 짧은 효과음악(팡파르·게임오버, 규칙): 후렴 역할 4마디 한 프레이즈 + 2마디 끝 화음 */
+      const secs = [{ L: 'B', n: 4, role: 'chorus' }, { L: 'o', n: 2, role: 'outro' }];
+      let b0 = 0; secs.forEach(s => { s.b0 = b0; b0 += s.n; s.occ = 0; s.energy = s.role === 'chorus' ? 0.9 : 0.5; s.label = ROLE_LABEL[s.role]; });
+      return { template: 'B4 o2', secs, bars: b0 };
+    }
     const tplEntry = pickW(r, st.form_templates.map(e => [e[0], e[1]]));
     const lenOf = {};
     const barsFor = (L, role, n) => {
@@ -270,6 +336,18 @@ const SongSketch = (() => {
         o.bass = (harm === 'drone') ? null : o.bass; return o; });
       const span = harm === 'drone' ? 4 : 2;   /* 반마디 토큰 → 1마디(뉴에이지)·2마디(앰비언트) 단위로 느리게 */
       t = t.map((c, i) => (harm === 'airy' && r() < 0.3) ? c : t[i - (i % span)]);
+    }
+    if (harm === 'dark') {
+      /* 어두운 화성(규칙): 단조 곡에서 i로 가는 v(3도 위 단화음, 상대 장조 기준 deg 4)를 V7(화성단음계)로, 7화음은 3화음으로 */
+      t = t.map((c, i) => { const o = Object.assign({}, c), nx = t[i + 1];
+        if (['M7', 'add9', '6', 'M9'].includes(c.q)) o.q = 'M'; else if (['m9', 'madd9', 'm6'].includes(c.q)) o.q = 'm';
+        if (c.deg === 4 && c.q.startsWith('m') && (!nx || nx.deg === 9 || nx.deg === 4) && r() < 0.8) { o.q = '7'; o.bass = null; }
+        return o; });
+    }
+    if (harm === 'fanfare') {
+      /* 팡파르 화성(규칙): 3화음만, 같은 V 두 칸이면 앞쪽을 sus4로(4→3 해결) */
+      t = t.map((c, i) => { const o = Object.assign({}, c, { q: c.q.startsWith('m') ? 'm' : (c.q === '7' ? '7' : 'M'), bass: null });
+        if (c.deg === 7 && t[i + 1] && t[i + 1].deg === 7 && i % 2 === 0) o.q = 'sus4'; return o; });
     }
     if (harm === 'rock') {
       /* 록 화성(규칙): 7·9화음을 3화음으로(파워코드 느낌), 2도·3도 단화음은 그대로, 같은 V 두 칸의 뒤쪽 25%는 ♭VII(믹솔리디안 색) */
@@ -536,6 +614,43 @@ const SongSketch = (() => {
         else if (G.comp === 'saw') { push(T.pad, bt, bl, null, 0.25 + 0.25 * e); if (e > 0.6) for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, 1, [v[0] + 12, v[1] + 12, v[2] + 12, v[1] + 12][(k / 2) % 4], 0.3 + 0.2 * e); }
         else if (G.comp === 'lhArp') { const seq = [bass, bass + 7, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 12, bass + 19, bass + 12, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 7]; for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, k === 0 ? 8 : 4, seq[(k / 2) % 8], k === 0 ? 0.5 : 0.34); }
         else if (G.comp === 'pad') push(T.pad, bt, bl, null, 0.35);
+        else if (G.comp === 'ostinato') {
+          /* 현악 오스티나토(규칙): 근음·5도·옥타브·5도 반복 — 낮은 에너지 8분, 높으면 16분 */
+          const seq = [bass + 12, bass + 19, bass + 24, bass + 19], step = e >= 0.7 ? 1 : 2;
+          for (let k = 0; k < bl; k += step) push(T.keys, bt + k, step, seq[(k / step) % 4], (k % 4 === 0 ? 0.5 : 0.36) + 0.12 * e);
+        }
+        else if (G.comp === 'pizz') {
+          /* 피치카토(규칙): 4분음표마다 근음↔화음 교대, 높은 에너지는 8분 */
+          const step = e >= 0.7 ? 2 : 4;
+          for (let k = 0; k < bl; k += step) push(T.keys, bt + k, 1, (k / step) % 2 === 0 ? bass + 12 : v[1 + ((k / step) % (v.length - 1))], 0.48 + 0.1 * e);
+        }
+        else if (G.comp === 'mallet') {
+          /* 마림바(규칙): 8분 뒷박 위주 화음 분산 + 1박 근음 */
+          const seq = [v[0], v[1], v[2], v[1]];
+          for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, 1, k % 4 === 0 ? bass + 24 : seq[(k / 2) % 4] + 12, k % 4 === 0 ? 0.5 : 0.4);
+        }
+        else if (G.comp === 'chip') {
+          /* 칩튠·일렉트로닉 아르페지오(규칙): 16분 화음 분산(오르내림) */
+          const up = [v[0] + 12, v[1] + 12, v[2] + 12, v[0] + 24], seq = up.concat([v[2] + 12, v[1] + 12]);
+          for (let k = 0; k < bl; k++) if (e >= 0.5 || k % 2 === 0) push(T.keys, bt + k, 1, seq[k % seq.length], k % 4 === 0 ? 0.42 : 0.3);
+        }
+        else if (G.comp === 'lofi') {
+          /* 로파이·붐뱁 건반(규칙): 마디 첫 박 화음 길게 + 2박 반 뒤 짧은 되풀이(스윙은 재생 때) */
+          push(T.keys, bt, Math.min(bl, 10), null, 0.36 + 0.1 * e); if (bl > 10) push(T.keys, bt + 10, Math.min(6, bl - 10), null, 0.28);
+        }
+        else if (G.comp === 'brassStab') {
+          /* 팡파르 금관(규칙): 1박 길게, 3박 반·4박 당김 */
+          for (const [h, d] of [[0, 6], [10, 2], [12, 4]]) if (h < bl) push(T.keys, bt + h, d, null, 0.55 + 0.15 * e);
+        }
+        else if (G.comp === 'strum') {
+          /* 어쿠스틱 기타 스트럼(규칙): 다운 1·2박 반·3박, 업 2박·3박 반·4박 반 — 기타식 보이싱(근음 + 화음 옥타브 위) */
+          const gv = [bass + 12].concat(v.map(x => x + 12));
+          for (const [h, vel] of [[0, 0.5], [4, 0.36], [6, 0.42], [8, 0.46], [10, 0.34], [14, 0.32]]) if (h < bl && (e >= 0.5 || h % 4 === 0)) T.keys.push({ t: bt + h, d: 2, p: null, chord: h % 4 === 0 ? gv : gv.slice(1), v: vel + 0.1 * e });
+        }
+        else if (G.comp === 'offbeat') {
+          /* 트로피컬 뒷박 화음(규칙): 8분 뒷박마다 짧은 화음 */
+          for (let k = 2; k < bl; k += 4) push(T.keys, bt + k, 1, null, 0.42 + 0.12 * e);
+        }
         else if (G.comp === 'gtr') {
           /* 록 기타(규칙): 낮은 에너지는 클린 기타 8분 분산화음, 높으면(후렴) 클린은 쉬고 오버드라이브 파워코드 8분 연타(패드 트랙) */
           const pc = [bass + 12, bass + 19, bass + 24];
@@ -544,7 +659,10 @@ const SongSketch = (() => {
         }
       }
       /* 패드(현·신스) — 후렴·고에너지 */
-      if (G.pad && G.comp !== 'saw' && G.comp !== 'pad' && G.comp !== 'gtr' && e >= 0.7) T.pad.push({ t: T0, d: D, p: null, chord: v.map(x => x + (G.pad === 'strings' ? 12 : 0)), v: 0.18 + 0.2 * e, inst: G.pad });
+      if (G.pad === 'slowPad' || G.pad === 'warm') T.pad.push({ t: T0, d: D, p: null, chord: v.map(x => x + (G.pad === 'slowPad' ? 0 : 12)), v: 0.12 + 0.16 * e, inst: G.pad === 'slowPad' ? 'strings' : 'pad' });
+      else if (G.pad === 'choirPad') { if (e >= 0.55) T.pad.push({ t: T0, d: D, p: null, chord: v.map(x => x + 12), v: 0.12 + 0.2 * e }); }
+      else if (G.pad === 'brassHit') { if (e >= 0.7) for (const [bt] of bars) { T.pad.push({ t: bt, d: 3, p: null, chord: v, v: 0.5 }); if (e > 0.85) T.pad.push({ t: bt + 10, d: 2, p: null, chord: v, v: 0.42 }); } }
+      else if (G.pad && G.comp !== 'saw' && G.comp !== 'pad' && G.comp !== 'gtr' && e >= 0.7) T.pad.push({ t: T0, d: D, p: null, chord: v.map(x => x + (G.pad === 'strings' ? 12 : 0)), v: 0.18 + 0.2 * e, inst: G.pad });
       /* 베이스 */
       if (G.bass) for (const [bt, bl] of bars) {
         const P = (t, d, p, vel) => push(T.bass, bt + t, d, p, vel);
@@ -553,6 +671,9 @@ const SongSketch = (() => {
         else if (G.bass === 'funk') { for (const [t, d, iv] of [[0, 3, 0], [3, 2, 12], [6, 2, 0], [8, 3, 0], [11, 2, 7], [14, 2, 12]]) if (t < bl && (e > 0.5 || t % 8 === 0)) P(t, d, bass + iv, t % 8 === 0 ? 0.66 : 0.5); }
         else if (G.bass === 'offbeat') { for (const t of [2, 6, 10, 14]) if (t < bl) P(t, 2, bass + (t === 6 ? 12 : 0), 0.6); if (e > 0.8) P(0, 1, bass, 0.5); }
         else if (G.bass === 'drone') P(0, bl, bass - 12, 0.45);
+        else if (G.bass === 'octave') { /* 옥타브 8분(규칙): 근음·옥타브 교대 — 전투·칩튠 */ for (let k = 0; k < bl; k += 2) P(k, 2, bass + ((k / 2) % 2 ? 12 : 0), k % 4 === 0 ? 0.64 : 0.52); }
+        else if (G.bass === 'staccato') { /* 스타카토 4분(규칙): 근음·5도 교대 짧게 */ for (let k = 0; k < bl; k += 4) P(k, 1, bass + ((k / 4) % 2 ? 7 : 0), 0.58); }
+        else if (G.bass === 'sub') { /* 길게 끄는 근음(규칙): 마디 첫 박, 높으면 3박 반 당김 */ P(0, Math.min(bl, e > 0.6 ? 10 : 16), bass, 0.6); if (e > 0.6 && bl > 10) P(10, Math.min(6, bl - 10), bass, 0.5); }
         else if (G.bass === 'rock') { /* 록 베이스(규칙): 낮은 에너지는 4분, 높으면 8분 근음, 마디 끝 8분은 다음 코드로 가는 5도·옥타브 */
           const step = e < 0.55 ? 4 : 2; for (let k = 0; k < bl; k += step) P(k, step, bass + (k === 14 && r() < 0.35 ? 7 : k === 6 && r() < 0.25 ? 12 : 0), k % 4 === 0 ? 0.66 : 0.52); }
       }
@@ -579,6 +700,38 @@ const SongSketch = (() => {
         if (e < 0.55) { D(0, 'kick', 0.55); D(8, 'kick', 0.48); D(4, 'rim', 0.32); D(12, 'rim', 0.34); for (let t = 0; t < 16; t += 2) D(t, 'hat', t % 4 === 0 ? 0.22 : 0.14); }
         else { D(0, 'kick', 0.66); D(6, 'kick', 0.4); D(8, 'kick', 0.58); if (e > 0.8) D(14, 'kick', 0.38); D(4, 'snare', 0.56); D(12, 'snare', 0.6);
           const step = e > 0.8 ? 1 : 2; for (let t = 0; t < 16; t += step) D(t, 'hat', t % 4 === 0 ? 0.26 : (t % 2 ? 0.1 : 0.17)); }
+      } else if (G.drums === 'battle') {
+        /* 전투(규칙): 킥 1·2박 반·3박·4박 반, 스네어 2·4박, 16분 하이햇(높으면), 마디 끝 탐 */
+        for (const t of e > 0.7 ? [0, 3, 6, 8, 11, 14] : [0, 6, 8]) D(t, 'kick', 0.72); D(4, 'snare', 0.7); D(12, 'snare', 0.74);
+        const step = e > 0.7 ? 1 : 2; for (let t = 0; t < 16; t += step) D(t, 'hat', t % 4 === 0 ? 0.3 : 0.16);
+        if (k % 4 === 3) for (const [t, n] of [[12, 'tomH'], [13, 'tomH'], [14, 'tomM'], [15, 'tomL']]) D(t, n, 0.5);
+      } else if (G.drums === 'epic') {
+        /* 에픽(규칙): 낮은 탐 1박·3박 반, 큰 스네어 3박(하프타임), 높은 에너지는 탐 16분 몰아치기 */
+        D(0, 'tomL', 0.8); D(0, 'kick', 0.7); D(10, 'tomL', 0.6); D(8, 'snare', 0.75);
+        if (e > 0.75) { for (const t of [12, 13, 14, 15]) D(t, t < 14 ? 'tomM' : 'tomL', 0.5 + (t - 12) * 0.06); for (let t = 0; t < 16; t += 4) D(t + 2, 'hat', 0.18); }
+      } else if (G.drums === 'light') {
+        /* 가벼운(규칙): 킥 1·3박, 박수 2·4박, 16분 셰이커 — 브이로그·캐주얼·광고 */
+        D(0, 'kick', 0.55); D(8, 'kick', 0.5); if (e > 0.6) D(10, 'kick', 0.35); D(4, 'clap', 0.45); D(12, 'clap', 0.48);
+        for (let t = 0; t < 16; t++) D(t, 'shaker', t % 2 ? 0.12 : 0.2);
+        if (e > 0.8) D(14, 'tamb', 0.3);
+      } else if (G.drums === 'lofi' || G.drums === 'boombap') {
+        /* 로파이·붐뱁(규칙): 킥 1박·2박 반·3박 반, 스네어 2·4박, 8분 하이햇(스윙은 재생 때) */
+        const hard = G.drums === 'boombap' ? 1 : 0.7;
+        D(0, 'kick', 0.72 * hard); D(7, 'kick', 0.5 * hard); D(10, 'kick', 0.6 * hard); D(4, 'snare', 0.62 * hard); D(12, 'snare', 0.66 * hard);
+        for (let t = 0; t < 16; t += 2) D(t, 'hat', t % 4 === 0 ? 0.24 : 0.15);
+      } else if (G.drums === 'tropical') {
+        /* 트로피컬(규칙): 킥 1·3박, 박수 2·4박, 뒷박 오픈 하이햇, 16분 셰이커 */
+        D(0, 'kick', 0.7); D(8, 'kick', 0.65); D(4, 'clap', 0.5); D(12, 'clap', 0.55); for (const t of [2, 6, 10, 14]) D(t, 'ohat', 0.2);
+        for (let t = 0; t < 16; t++) if (t % 2) D(t, 'shaker', 0.12);
+      } else if (G.drums === 'march') {
+        /* 팡파르 행진(규칙): 스네어 롤(16분) + 1박 킥·심벌 */
+        D(0, 'kick', 0.7); for (let t = 0; t < 16; t++) D(t, 'snare', (t % 4 === 0 ? 0.5 : 0.22) * (e > 0.6 ? 1 : 0.7));
+      } else if (G.drums === 'heartbeat') {
+        /* 심장 박동(규칙): 킥 두 번(1박·1박 반 앞), 낮은 에너지는 마디마다 */
+        D(0, 'kick', 0.55); D(3, 'kick', 0.4); if (e > 0.6) { D(8, 'kick', 0.5); D(11, 'kick', 0.36); }
+      } else if (G.drums === 'pulse') {
+        /* 던전 맥박(규칙): 낮은 탐 1·3박, 림 4박 */
+        D(0, 'tomL', 0.42); D(8, 'tomL', 0.34); if (e > 0.5) D(12, 'rim', 0.22);
       } else if (G.drums === 'rock') {
         /* 록 드럼(규칙): 킥 1·3박(+ 높으면 8분 뒤 킥), 스네어 2·4박, 8분 하이햇 — 후렴은 4분 오픈 하이햇 */
         D(0, 'kick', 0.78); D(8, 'kick', 0.7); if (e > 0.6) { D(6, 'kick', 0.5); D(10, 'kick', 0.45); }
@@ -593,7 +746,7 @@ const SongSketch = (() => {
         D(4, 'clap', 0.55); D(12, 'clap', 0.6); for (const t of [2, 6, 10, 14]) D(t, 'ohat', 0.28);
         if (e > 0.8) for (let t = 0; t < 16; t++) if (t % 2) D(t, 'hat', 0.14);
       }
-      if (lastBar && s.role !== 'outro' && e > 0.4) for (const t of (G.drums === 'dance' ? [8, 10, 12, 13, 14, 15] : [12, 13, 14, 15])) D(t, 'snare', 0.3 + (t - 8) * 0.05);
+      if (lastBar && s.role !== 'outro' && e > 0.4 && !['heartbeat', 'pulse', 'march'].includes(G.drums)) for (const t of (G.drums === 'dance' ? [8, 10, 12, 13, 14, 15] : [12, 13, 14, 15])) D(t, 'snare', 0.3 + (t - 8) * 0.05);
     }
     T.drums.sort((a, b) => a.t - b.t);
     return T;
@@ -662,21 +815,53 @@ const SongSketch = (() => {
     }
     return out.sort((x, y) => x.t - y.t);
   }
+  /* ── 샘플 카테고리 ── */
+  function styleInfo(id) {
+    const St = STY()[id];
+    if (!St || !St.n_songs) return null;
+    const meta = St.meta || {}, q = St.tempo && St.tempo.q;
+    const w = typeof meta.weight === 'number' ? Math.max(0, Math.min(1, meta.weight)) : (St.n_songs >= 5 ? 0.7 : 0.5);
+    let tempo = null;
+    if (q && q[0] && q[2]) { tempo = [Math.round(q[0]), Math.round(q[2])]; if (tempo[1] - tempo[0] < 8) { const m = (tempo[0] + tempo[1]) / 2; tempo = [Math.round(m - 4), Math.round(m + 4)]; } }
+    return { n: St.n_songs, weight: w, tempo, minor: St.tempo ? St.tempo.minor_share : undefined, meta };
+  }
+  /* 기존 카테고리가 아닌 샘플 폴더는 base 카테고리의 편곡을 빌려 새 카테고리로 등록 */
+  const STYLE_NAMES = [];
+  function registerStyles() {
+    STYLE_NAMES.length = 0; blendCache.clear();
+    for (const id of Object.keys(GENRES)) if (GENRES[id].fromStyle && !STY()[id]) delete GENRES[id];
+    for (const [id, St] of Object.entries(STY())) {
+      const meta = St.meta || {};
+      if (!GENRES[id] || GENRES[id].fromStyle) {
+        const base = GENRES[meta.base] && !GENRES[meta.base].fromStyle ? meta.base : 'pop';
+        GENRES[id] = Object.assign({}, GENRES[base], { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
+      }
+      const words = [...(meta.keywords || []), ...String(meta.name || '').split('·').map(x => x.trim()).filter(x => x.length >= 2)];
+      if (GENRES[id].fromStyle && words.length) STYLE_NAMES.push([id, words.map(x => x.toLowerCase())]);
+    }
+  }
+  registerStyles();
+
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
     const refKey = typeof opts.ref === 'object' && opts.ref ? 'custom' : (REFS[opts.ref] ? opts.ref : 'kr');
-    CUR = stats(refKey === 'custom' ? opts.ref : refKey);
+    const genre = GENRES[opts.genre] ? opts.genre : 'ballad', G = GENRES[genre];
+    /* 이 카테고리에 샘플 분석 통계가 있으면 그것을 높은 비중(기본 70%)으로, 나머지는 참고 자료 비중대로 */
+    const SI = opts.style === false ? null : styleInfo(genre);
+    let wts = refWeights(refKey === 'custom' ? opts.ref : refKey);
+    if (SI) { wts = Object.fromEntries(Object.entries(wts).map(([k, v]) => [k, v * (1 - SI.weight)])); wts['style:' + genre] = SI.weight; }
+    CUR = stats(wts);
     const seed = (opts.seed === undefined ? (Date.now() & 0xffffff) : opts.seed) >>> 0;
     /* 단계별 시드: 같은 곡에서 코드만·멜로디만 다시 만들 수 있게 (harmSeed·melSeed를 주면 그 단계만 바뀐다) */
     const hs = (opts.harmSeed === undefined ? seed : opts.harmSeed) >>> 0, ms = (opts.melSeed === undefined ? seed : opts.melSeed) >>> 0;
     const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35), rc = mulberry32(ms ^ 0x27d4eb2f);
-    const genre = GENRES[opts.genre] ? opts.genre : 'ballad', G = GENRES[genre];
-    const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : (r() < G.minor ? 'minor' : 'major');
+    const minorP = SI && SI.minor !== undefined ? SI.minor : G.minor, tRange = SI && SI.tempo ? SI.tempo : G.tempo;
+    const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : (r() < minorP ? 'minor' : 'major');
     const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : Math.floor(r() * 12);
     const keyRef = mode === 'minor' ? mod12(tonic + 3) : tonic;   /* 통계는 나란한조 장조 기준 */
-    let tempo = opts.tempo || Math.round(G.tempo[0] + (G.tempo[1] - G.tempo[0]) * r());
+    let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
-    const form = planForm(r, { length: opts.length || 'full' });
+    const form = planForm(r, { length: opts.length || (G.form === 'loop' ? 'short' : 'full'), form: G.form });   /* 게임·영상 루프 카테고리는 기본 짧게 */
     const opt = { mode, dreamy: !!opts.dreamy };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
@@ -690,7 +875,8 @@ const SongSketch = (() => {
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
     const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
     const M = makeMelodyModel(G, strict);
-    const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL };
+    const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL, style: SI ? { n: SI.n, weight: SI.weight } : null };
+    song.inst = G.inst ? Object.assign({}, G.inst) : null; song.swing = G.swing || 0; song.reverb = G.reverb; song.group = G.group;
     song.dreamy = !!opts.dreamy;   /* 몽환: 리버브를 늘리고 I·IV에 add9·M7 색을 더 얹는다(규칙) */
     song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.drums;   /* 인트로 드럼: 옵션 > 드럼 있는 장르는 기본 켬 */
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
@@ -727,6 +913,7 @@ const SongSketch = (() => {
     song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
     song.counterInst = G.counter || null;
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
+    if (song.leadOverride && song.inst) song.inst.melody = { guitar: 'nylon', egtr: 'odgtr', sax: 'sax' }[song.lead] || song.lead;
     song.padInst = G.pad; song.compInst = G.comp;
     song.title = G.name + ' · ' + keyName(song) + ' · ' + tempo + 'BPM';
     song.diag = diagnose(song);
@@ -777,11 +964,13 @@ const SongSketch = (() => {
   const GM = { odgtr: 29, egtr: 29, vibes: 11, violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
   function toMidi(song) {
     const PPQ = 480, T16 = PPQ / 4;
+    /* 스윙(로파이·붐뱁·메뉴): 8분 뒷박(16분 위치 2)을 swing × 2/3 칸 늦춘다 */
+    const sw = t => t + (song.swing && Math.round(t) % 4 === 2 ? song.swing * 0.67 : 0);
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
     const str = s => [...new TextEncoder().encode(s)];
     const track = (name, ch, prog, evs) => {
       const raw = [];
-      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(e.t * T16), 1, p, Math.round(clamp(e.v || 0.6, 0.05, 1) * 110)]); raw.push([Math.round((e.t + e.d) * T16) - 1, 0, p, 0]); } }
+      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(sw(e.t) * T16), 1, p, Math.round(clamp(e.v || 0.6, 0.05, 1) * 110)]); raw.push([Math.round(sw(e.t + e.d) * T16) - 1, 0, p, 0]); } }
       raw.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const out = [0, 0xff, 0x03, ...vlq(str(name).length), ...str(name)];
       if (prog !== null) out.push(0, 0xc0 | ch, prog);
@@ -796,12 +985,13 @@ const SongSketch = (() => {
     const us = Math.round(60000000 / song.tempo);
     const t0 = [0, 0xff, 0x51, 0x03, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 0x04, 4, 2, 24, 8, 0, 0xff, 0x2f, 0];
     const tracks = [[0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, t0.length, ...t0]];
-    const T = song.tracks, DR = { kick: 36, snare: 38, rim: 37, hat: 42, ohat: 46, clap: 39, crash: 49 };
-    tracks.push(track('Melody', 0, (LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : GM[song.lead]) ?? 0, T.melody));
-    tracks.push(track('Keys', 1, song.compInst === 'epStab' ? 4 : song.compInst === 'gtr' ? 27 : 0, T.keys));
-    if (T.pad.length) tracks.push(track('Pad', 2, GM[song.padInst] || 89, T.pad));
-    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, GM[song.counterInst] || 0, T.counter));
-    if (T.bass.length) tracks.push(track('Bass', 3, song.genre === 'rock' ? 34 : 33, T.bass));
+    const T = song.tracks, DR = { kick: 36, snare: 38, rim: 37, hat: 42, ohat: 46, clap: 39, crash: 49, tomL: 45, tomM: 47, tomH: 50, shaker: 70, tamb: 54 };
+    const IG = k => song.inst && song.inst[k] && INST[song.inst[k]] ? INST[song.inst[k]][0] : null;
+    tracks.push(track('Melody', 0, (LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : (IG('melody') ?? GM[song.lead])) ?? 0, T.melody));
+    tracks.push(track('Keys', 1, IG('keys') ?? (song.compInst === 'epStab' ? 4 : song.compInst === 'gtr' ? 27 : 0), T.keys));
+    if (T.pad.length) tracks.push(track('Pad', 2, IG('pad') ?? (GM[song.padInst] || 89), T.pad));
+    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, IG('counter') ?? (GM[song.counterInst] || 0), T.counter));
+    if (T.bass.length) tracks.push(track('Bass', 3, IG('bass') ?? (song.genre === 'rock' ? 34 : 33), T.bass));
     if (T.drums.length) tracks.push(track('Drums', 9, null, T.drums.map(d => ({ t: d.t, d: 1, p: DR[d.n], v: d.v }))));
     const hd = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 1, 0, tracks.length, (PPQ >> 8) & 255, PPQ & 255];
     return new Uint8Array([...hd, ...tracks.flat()]);
@@ -865,6 +1055,6 @@ const SongSketch = (() => {
     const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; } return out;
   }
 
-  return { GENRES, ROLE_LABEL, REFS, LEADS, stats, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, mulberry32, chordTones, Q };
+  return { GENRES, GROUPS, INST, ROLE_LABEL, REFS, LEADS, stats, styleInfo, registerStyles, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, mulberry32, chordTones, Q };
 })();
 if (typeof module !== 'undefined') module.exports = SongSketch;
