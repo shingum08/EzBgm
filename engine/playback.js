@@ -20,7 +20,10 @@ const Playback = (() => {
     squarelead: { font: 'FluidR3_GM', inst: 'lead_1_square', lo: 48, hi: 96 },
     celesta: { font: 'FluidR3_GM', inst: 'celesta', lo: 60, hi: 100 },
     vibes: { font: 'FluidR3_GM', inst: 'vibraphone', lo: 52, hi: 92 },
-    violin: { font: 'FluidR3_GM', inst: 'violin', lo: 55, hi: 100 }
+    violin: { font: 'FluidR3_GM', inst: 'violin', lo: 55, hi: 100 },
+    cleangtr: { font: 'FluidR3_GM', inst: 'electric_guitar_clean', lo: 40, hi: 84 },
+    odgtr: { font: 'FluidR3_GM', inst: 'overdriven_guitar', lo: 40, hi: 88 },
+    pickbass: { font: 'FluidR3_GM', inst: 'electric_bass_pick', lo: 28, hi: 60 }
   };
   /* 장르 → 트랙별 음원(샘플 이름 · 신스 대체 이름) */
   const SOUND = {
@@ -29,11 +32,12 @@ const Playback = (() => {
     citypop: { melody: ['alto', 'square'], keys: ['epiano', 'epiano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
     newage:  { melody: ['piano', 'piano'], counter: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
+    rock:    { melody: ['odgtr', 'saw'], keys: ['cleangtr', 'pluck'], pad: ['odgtr', 'saw'], bass: ['pickbass', 'bass'] },
     rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
     ambient: { melody: ['celesta', 'bell'], counter: ['vibes', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
   /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
-  const LEAD_SND = { violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
+  const LEAD_SND = { egtr: ['odgtr', 'saw'], violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
     celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'] };
   const sndFor = s => { const b = SOUND[s.genre] || SOUND.ballad; return s.leadOverride && LEAD_SND[s.lead] ? Object.assign({}, b, { melody: LEAD_SND[s.lead] }) : b; };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
@@ -117,7 +121,7 @@ const Playback = (() => {
   function makeBuses() {
     for (const b of Object.values(buses)) { try { b.g.disconnect(); } catch (_) {} }
     buses = {};
-    const send = { ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3 }[song.genre] || .2;
+    const send = Math.min(.8, ({ ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3, rock: .14 }[song.genre] || .2) + (song.dreamy ? .3 : 0));
     for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : LEVEL[k]; const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
   }
 

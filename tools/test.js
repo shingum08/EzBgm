@@ -51,6 +51,7 @@ console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2])
 {const o=SS.parsePrompt('아련하고 밝은 판타지 게임 OST, EP멜로디, 전조, 풀버전');if(o.genre!=='rpg'||o.lead!=='epiano')throw 'lead parse '+JSON.stringify(o);
  const s=SS.generate(Object.assign({seed:3},o));const mid=SS.toMidi(s);let found=false;for(let i=0;i<mid.length-1;i++)if(mid[i]===0xc0&&mid[i+1]===4)found=true;if(!found)throw 'lead program not in midi';
  for(const [t,id] of [['피아노 반주에 바이올린 멜로디','violin'],['뉴에이지 피아노',undefined],['기타 등등 신나는 댄스',undefined],['통기타 감성 발라드','guitar'],['칩튠 게임 bgm','square']])if(SS.parsePrompt(t).lead!==id)throw 'lead parse '+t;
+ for(const [t,g,dr] of [['몽환적인 미디움 락','rock',true],['몽환적인 앰비언트','ambient',true],['몽환적인 분위기','ambient',true],['기록하고 싶은 발라드','ballad',false],['하드록 밴드','rock',false],['연락이 끊긴 밤의 팝','pop',false],['몽환적인 시티팝','citypop',true]]){const o=SS.parsePrompt(t);if(o.genre!==g||!!o.dreamy!==dr)throw 'genre parse '+t+' '+JSON.stringify(o)}
  console.log('멜로디 악기 검사 통과')}
 // 내보내기 형식: MIDI 헤더, MusicXML 마디 합, zip 서명
 {const s=SS.generate({genre:'citypop',seed:3});const mid=SS.toMidi(s);if(String.fromCharCode(...mid.slice(0,4))!=='MThd')throw 'midi header';

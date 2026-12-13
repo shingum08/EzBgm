@@ -155,7 +155,8 @@ const EXAMPLES=[
   ['뉴에이지 피아노','잔잔한 뉴에이지 피아노 솔로, 따뜻하게'],
   ['앰비언트 BGM','몽환적인 앰비언트 게임 BGM, 짧게'],
   ['제이팝 밴드','청량한 제이팝 밴드 사운드, 여름 오후'],
-  ['게임 OST','아련하고 밝은 판타지 게임 OST, 바이올린 멜로디, 전조, 풀버전']];
+  ['게임 OST','아련하고 밝은 판타지 게임 OST, 바이올린 멜로디, 전조, 풀버전'],
+  ['몽환 록','몽환적인 미디엄 록, 후렴에서 터지는 기타, 풀버전']];
 const ex=$('#examples');for(const[l,p]of EXAMPLES){const b=document.createElement('button');b.type='button';b.className='chip';b.textContent=l;b.addEventListener('click',()=>{$('#prompt').value=p;make()});ex.append(b)}
 for(const[id,g]of Object.entries(G)){const o=new Option(g.name,id);$('#oGenre').append(o)}
 const pct=w=>[['kr','한'],['jp','일'],['cn','중'],['pd','공']].filter(([k])=>w[k]).map(([k,l])=>l+Math.round(w[k]*10)).join('·');
@@ -173,7 +174,7 @@ const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
 function setIcon(){const on=playing();$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');$('#playBtn').setAttribute('aria-label',on?'정지':'재생')}
 async function play(fromSec){
-  $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 12MB)':'소리를 준비하는 중…';
+  $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 14MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
   const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw()}});
   $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
