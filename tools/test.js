@@ -47,6 +47,11 @@ for(const genre of ['ballad','pop','newage'])for(let seed=1;seed<=30;seed++){con
     for(let k=0;k<sec.n;k++){if(!on(k))continue;for(const L of [1,2,4])if(k>=L)lag[L].push(+(on(k)===on(k-L)))}}}
 const mean=a=>(a.reduce((x,y)=>x+y,0)/a.length).toFixed(3);
 console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2]),' 4:',mean(lag[4]),'  (POP909 0.041 / 0.135 / 0.209)');
+// 멜로디 악기 바꾸기: 문장 → lead, MIDI 멜로디 트랙 프로그램
+{const o=SS.parsePrompt('아련하고 밝은 판타지 게임 OST, EP멜로디, 전조, 풀버전');if(o.genre!=='rpg'||o.lead!=='epiano')throw 'lead parse '+JSON.stringify(o);
+ const s=SS.generate(Object.assign({seed:3},o));const mid=SS.toMidi(s);let found=false;for(let i=0;i<mid.length-1;i++)if(mid[i]===0xc0&&mid[i+1]===4)found=true;if(!found)throw 'lead program not in midi';
+ for(const [t,id] of [['피아노 반주에 바이올린 멜로디','violin'],['뉴에이지 피아노',undefined],['기타 등등 신나는 댄스',undefined],['통기타 감성 발라드','guitar'],['칩튠 게임 bgm','square']])if(SS.parsePrompt(t).lead!==id)throw 'lead parse '+t;
+ console.log('멜로디 악기 검사 통과')}
 // 내보내기 형식: MIDI 헤더, MusicXML 마디 합, zip 서명
 {const s=SS.generate({genre:'citypop',seed:3});const mid=SS.toMidi(s);if(String.fromCharCode(...mid.slice(0,4))!=='MThd')throw 'midi header';
  const xml=SS.toMusicXml(s);const ms=xml.split('<measure ').slice(1);let bad=0;for(const m of ms){const d=[...m.matchAll(/<duration>(\d+)<\/duration>/g)].reduce((a,x)=>a+ +x[1],0);if(d!==16)bad++}

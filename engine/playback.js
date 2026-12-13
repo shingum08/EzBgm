@@ -32,6 +32,10 @@ const Playback = (() => {
     rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
     ambient: { melody: ['celesta', 'bell'], counter: ['vibes', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
+  /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
+  const LEAD_SND = { violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
+    celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'] };
+  const sndFor = s => { const b = SOUND[s.genre] || SOUND.ballad; return s.leadOverride && LEAD_SND[s.lead] ? Object.assign({}, b, { melody: LEAD_SND[s.lead] }) : b; };
   const NAMES = ['C', 'Db', 'D', 'Eb', 'E', 'F', 'Gb', 'G', 'Ab', 'A', 'Bb', 'B'];
   const RAW = {}, DEC = new WeakMap();
   /* 음질: 'sf' = GeneralUser GS 사운드폰트(SpessaSynth, 기본, GitHub 데모에서만), 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
@@ -165,7 +169,7 @@ const Playback = (() => {
     events.sort((a, b) => a.t - b.t);
   }
   function schedule() {
-    const now = ctx.currentTime, ahead = now + .15, sp = spb(), snd = SOUND[song.genre] || SOUND.ballad;
+    const now = ctx.currentTime, ahead = now + .15, sp = spb(), snd = sndFor(song);
     while (ptr < events.length) {
       const e = events[ptr], tt = startAt + (e.t * sp - offset); if (tt > ahead) break;
       if (tt >= now - .02 && buses[e.k]) {
@@ -189,7 +193,7 @@ const Playback = (() => {
     if (quality === 'sf' && opt.samples !== false && typeof document !== 'undefined' && ctx.audioWorklet) {
       try { return await playSF(opt); } catch (_) { /* 사운드폰트를 못 받으면 샘플·신스로 */ }
     }
-    const snd = SOUND[song.genre] || SOUND.ballad;
+    const snd = sndFor(song);
     const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
     mode = 'synth';
     if (opt.samples !== false && typeof fetch === 'function') {

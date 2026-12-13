@@ -93,6 +93,41 @@ const SongSketch = (() => {
   const ROLE_R = role => role === 'chorus' || role === 'post' ? 'B' : role === 'verse' ? 'A' : 'C';   /* 리듬·밀도 통계 묶음 */
   const MELODIC = new Set(['verse', 'pre', 'chorus', 'post', 'bridge']);
 
+  /* ── 멜로디 악기: 장르 기본값을 문장·옵션으로 바꿀 수 있다 ── */
+  const LEADS = {
+    violin: { name: '바이올린', gm: 40, alias: ['바이올린', 'violin'] },
+    epiano: { name: '일렉 피아노(EP)', gm: 4, alias: ['일렉피아노', '일렉 피아노', '일렉트릭 피아노', 'electric piano', '로즈', 'rhodes', '워리처', 'wurli', /(^|[^a-z])e\.?p(?![a-z])/] },
+    piano: { name: '피아노', gm: 0, alias: ['피아노', 'piano'], weak: true },
+    flute: { name: '플루트', gm: 73, alias: ['플루트', '플룻', 'flute'] },
+    guitar: { name: '나일론 기타', gm: 24, alias: ['통기타', '어쿠스틱 기타', '나일론 기타', 'guitar', '기타'], weakAlias: ['기타'] },
+    celesta: { name: '첼레스타·오르골', gm: 8, alias: ['첼레스타', 'celesta', '오르골', 'music box', '뮤직박스'] },
+    bell: { name: '벨', gm: 14, alias: ['종소리', 'bell', '벨'], weakAlias: ['벨'] },
+    vibes: { name: '비브라폰', gm: 11, alias: ['비브라폰', 'vibraphone', 'vibes'] },
+    sax: { name: '알토 색소폰', gm: 65, alias: ['색소폰', 'saxophone', 'sax', '색소'] },
+    square: { name: '스퀘어 리드(칩튠)', gm: 80, alias: ['스퀘어', 'square', '칩튠', 'chiptune', '8비트', '8bit'] },
+    saw: { name: '신스 리드', gm: 81, alias: ['신스 리드', '신스리드', 'synth lead', '신디 리드', '신스 멜로디'] }
+  };
+  /* 문장에서 멜로디 악기 찾기: ① "악기 + 멜로디·리드·솔로·선율"이 붙어 있으면 그 악기 ② 아니면 뜻이 분명한 악기 이름(피아노·'기타'·'벨'처럼 다른 뜻·반주로도 쓰이는 말은 ①에서만) */
+  function findLead(t) {
+    const src = a => (a instanceof RegExp ? a.source : a.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    let best = null;
+    for (const [id, L] of Object.entries(LEADS)) for (const a of L.alias) {
+      const re = new RegExp('(' + src(a) + ')\\s*(멜로디|리드|솔로|선율|주선율|lead|melody|solo)|(멜로디|리드|선율)\\s*(는|은|:|=)?\\s*(' + src(a) + ')');
+      const m = t.match(re);
+      if (m && (!best || best.strong < 2 || m.index < best.at)) best = { id, at: m.index, strong: 2 };
+    }
+    if (best) return best.id;
+    for (const [id, L] of Object.entries(LEADS)) {
+      if (L.weak) continue;
+      for (const a of L.alias) {
+        if ((L.weakAlias || []).includes(a)) continue;
+        const m = a instanceof RegExp ? t.match(a) : (t.includes(a) ? { index: t.indexOf(a) } : null);
+        if (m && (!best || m.index < best.at)) best = { id, at: m.index };
+      }
+    }
+    return best ? best.id : null;
+  }
+
   /* ── 프롬프트 해석 (Suno식 자유 문장 → 스타일 태그) ── */
   function parsePrompt(text, base) {
     const t = (text || '').toLowerCase(), o = Object.assign({}, base || {});
@@ -112,6 +147,7 @@ const SongSketch = (() => {
     if (has('짧', 'short', '루프', 'loop', 'bgm', '게임', 'game', '레퍼런스')) o.length = 'short';
     if (has('풀버전', '완곡', 'full', '전체')) o.length = 'full';
     if (has('전조', 'key change', '키 체인지', '키체인지')) o.keyChange = true;
+    { const ld = findLead(t); if (ld) o.lead = ld; }
     if (has('인트로 드럼', '인트로부터 드럼', '인트로에도 드럼', '드럼 인트로', '처음부터 드럼')) o.introDrums = true;
     if (has('인트로 드럼 없', '드럼 없이 시작')) o.introDrums = false;
     if (has('재즈', 'jazz', '반음계', '크로매틱', 'chromatic')) o.melody = 'stats';   /* 재즈풍이면 실측 분포 멜로디(경과음·반음 허용) */
@@ -660,7 +696,8 @@ const SongSketch = (() => {
     song.tracks.melody = melody;
     song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
     song.counterInst = G.counter || null;
-    song.lead = G.lead; song.padInst = G.pad; song.compInst = G.comp;
+    song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
+    song.padInst = G.pad; song.compInst = G.comp;
     song.title = G.name + ' · ' + keyName(song) + ' · ' + tempo + 'BPM';
     song.diag = diagnose(song);
     return song;
@@ -730,7 +767,7 @@ const SongSketch = (() => {
     const t0 = [0, 0xff, 0x51, 0x03, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 0x04, 4, 2, 24, 8, 0, 0xff, 0x2f, 0];
     const tracks = [[0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, t0.length, ...t0]];
     const T = song.tracks, DR = { kick: 36, snare: 38, rim: 37, hat: 42, ohat: 46, clap: 39, crash: 49 };
-    tracks.push(track('Melody', 0, GM[song.lead] || 0, T.melody));
+    tracks.push(track('Melody', 0, (LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : GM[song.lead]) ?? 0, T.melody));
     tracks.push(track('Keys', 1, song.compInst === 'epStab' ? 4 : 0, T.keys));
     if (T.pad.length) tracks.push(track('Pad', 2, GM[song.padInst] || 89, T.pad));
     if (T.counter && T.counter.length) tracks.push(track('Counter', 4, GM[song.counterInst] || 0, T.counter));
@@ -798,6 +835,6 @@ const SongSketch = (() => {
     const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; } return out;
   }
 
-  return { GENRES, ROLE_LABEL, REFS, stats, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, mulberry32, chordTones, Q };
+  return { GENRES, ROLE_LABEL, REFS, LEADS, stats, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, mulberry32, chordTones, Q };
 })();
 if (typeof module !== 'undefined') module.exports = SongSketch;
