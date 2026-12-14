@@ -295,9 +295,38 @@ def safe_stats(songs):
     except Exception:
         return None
 
+MEL_KEYS = ('notes_per_bar', 'bar_rhythms', 'phrase_first_onset16', 'interval', 'degree_strong', 'degree_weak', 'phrase_final_degree',
+            'chordtone_strong', 'rest_share_in_phrase', 'range_semitones', 'interval_shares', 'repeat', 'peak', 'register_chorus_minus_verse')
+FORM_KEYS = ('phrase_bars', 'section_bars', 'form_templates', 'register_chorus_minus_verse', 'repeat', 'peak')
+
+def mel_check(s):
+    """멜로디를 제대로 잡았나: 5도 이상 도약 30% 넘거나 음역(10~90%) 24반음 넘으면 반주 윗소리를 잡은 것으로 본다(실측 대중가요 멜로디: 도약 14% 안팎, 음역 17반음 안팎)"""
+    m = s['mel']; iv = [abs(b['p'] - a['p']) for a, b in zip(m, m[1:]) if b['t'] - a['t'] <= 16]
+    leap = sum(x >= 5 for x in iv) / max(1, len(iv)); ps = sorted(x['p'] for x in m)
+    rng = ps[int(len(ps) * .9)] - ps[int(len(ps) * .1)] if ps else 0
+    return leap <= 0.3 and rng <= 24, leap, rng
+
+def form_check(s):
+    roles = {x['role'] for x in s['secs']}
+    return 'verse' in roles and 'chorus' in roles
+
 def category_stats(songs):
     for s in songs: s['len'] = s['bars'] * 16
     S = AP.stats_timed([dict(s) for s in songs])
+    # 멜로디·형식을 제대로 못 잡은 곡은 그 통계에서 뺀다(빠진 항목은 생성 때 참고 자료 통계로 채워진다)
+    notes = []
+    for keys, ok, what in ((MEL_KEYS, [x for x in songs if mel_check(x)[0]], '멜로디'), (FORM_KEYS, [x for x in songs if form_check(x)], '형식')):
+        if len(ok) == len(songs): continue
+        sub = None
+        if ok:
+            try: sub = AP.stats_timed([dict(x) for x in ok])
+            except Exception: sub = None
+        for k in keys:
+            if sub is not None and k in sub: S[k] = sub[k]
+            else: S.pop(k, None)
+        notes.append(f"{what} 통계: {len(songs) - len(ok)}곡을 믿기 어려워 뺐습니다" + (f" ({len(ok)}곡으로 계산)" if sub is not None else ' → 참고 자료 통계로 채움'))
+    for k in [k for k, v in S.items() if v in ([], {}, None)]: del S[k]
+    S['excluded'] = notes
     # 2곡 이상에서 나온 목록 항목만
     df = collections.Counter()
     for s in songs:
@@ -309,9 +338,10 @@ def category_stats(songs):
         for sub in list((S.get(k) or {}).keys()):
             before = len(S[k][sub]); S[k][sub] = [e for e in S[k][sub] if (k, sub, json.dumps(e[:-1])) in keep]; dropped += before - len(S[k][sub])
             if not S[k][sub]: del S[k][sub]
-    if 'form_templates' in S:
+    if S.get('form_templates'):
         before = len(S['form_templates']); S['form_templates'] = [e for e in S['form_templates'] if ('form_templates', '', json.dumps(e[:-1])) in keep]; dropped += before - len(S['form_templates'])
     S['tempo']['all'] = sorted(s['tempo'] for s in songs)
+    for k in [k for k, v in S.items() if v in ([], {}, None)]: del S[k]
     S['dropped_single_song_items'] = dropped
     return S
 
@@ -325,21 +355,27 @@ def roman(tok, mode):
 
 def report(cid, meta, songs, S, fails):
     mmode = 'minor' if S['tempo']['minor_share'] > 0.5 else 'major'
+    src = collections.Counter('MIDI·악보 트랙' if s['mel_src'] not in ('skyline', 'audio') else '윗소리(오디오·합친 트랙)' for s in songs)
     L = [f"## {meta.get('name', cid)} (`{cid}`)", '',
-         f"- 분석한 곡: {len(songs)}곡" + (f" (읽지 못한 파일 {len(fails)}개)" if fails else '') + f" · 멜로디 출처: " + ', '.join(f'{k} {v}' for k, v in collections.Counter(s['mel_src'] if s['mel_src'] in ('skyline', 'audio') else '트랙' for s in songs).items()),
-         f"- 템포: {S['tempo']['all']} → 중앙값 {S['tempo']['q'][1]:.0f} BPM · 단조 비율 {S['tempo']['minor_share']:.0%}",
-         f"- 마디당 음 수: " + ', '.join(f'{k} {v}' for k, v in S.get('notes_per_bar', {}).items()),
-         f"- 강박 코드톤 {S['chordtone_strong']:.0%} · 음정: 같은 음 {S['interval_shares']['repeat']:.0%}, 2도 이내 {S['interval_shares']['step']:.0%}, 5도 이상 도약 {S['interval_shares']['leap5plus']:.0%} · 음역 중앙값 {S['range_semitones']['median']}반음",
-         f"- 반복: 4마디 뒤 리듬 반복 {S['repeat']['lag4_rhythm']:.0%}" + (f", 같은 섹션 다시 나올 때 그대로인 마디 {S['repeat']['same_letter_bar_exact']:.0%}" if S['repeat']['same_letter_bar_exact'] is not None else ''),
-         f"- 프레이즈 끝 으뜸·딸림화음 {S['phrase_end_tonic_dominant']:.0%}" if S.get('phrase_end_tonic_dominant') is not None else '- 프레이즈 끝: 자료 부족']
+         f"- 분석한 곡: {len(songs)}곡" + (f" (읽지 못한 파일 {len(fails)}개)" if fails else '') + ' · 멜로디 출처: ' + ', '.join(f'{k} {v}' for k, v in src.items()),
+         f"- 템포: {S['tempo']['all']} → 중앙값 {S['tempo']['q'][1]:.0f} BPM · 단조 비율 {S['tempo']['minor_share']:.0%}"]
+    cd = S.get('chord_dur16') or {}; tot = sum(cd.values()) or 1
+    if cd: L.append('- 화성 리듬(코드 하나 길이): ' + ', '.join(f"{ {'8': '반마디', '16': '1마디', '24': '1마디 반', '32': '2마디'}.get(k, k + '칸') } {v / tot:.0%}" for k, v in sorted(cd.items(), key=lambda x: -x[1])[:4]))
+    big = sorted(S.get('chord_bigram', []), key=lambda e: -e[2])[:8]
+    if big: L.append('- 자주 나오는 코드 이동: ' + ', '.join(f"{roman(a, mmode)}→{roman(b, mmode)}" for a, b, _ in big))
     for role in ('verse', 'chorus', 'pre', 'bridge'):
         P = (S.get('section_progressions') or {}).get(role)
         if P: L.append(f"- {({'verse': '벌스', 'chorus': '후렴', 'pre': '프리코러스', 'bridge': '브리지'})[role]} 진행(2곡 이상 공통, 반마디 단위): " + ' / '.join(' '.join(roman(t, mmode) for t in p.split()[:8]) for p, _ in P[:3]))
-    big = sorted(S.get('chord_bigram', []), key=lambda e: -e[2])[:6]
-    if big: L.append('- 자주 나오는 코드 이동: ' + ', '.join(f"{roman(a, mmode)}→{roman(b, mmode)}" for a, b, _ in big))
-    cads = [(k, v) for k, v in (S.get('cadence_formulas') or {}).items() if k.startswith('any_') and v]
-    for k, v in cads[:2]: L.append(f"- 종지({'단조' if 'minor' in k else '장조'}): " + ' / '.join(' '.join(roman(t, mmode) for t in f.split()) for f, _ in v[:3]))
-    if S['dropped_single_song_items']: L.append(f"- 한 곡에서만 나온 진행·리듬 {S['dropped_single_song_items']}개는 원곡 재현을 막으려고 버렸습니다.")
+    for k, v in [(k, v) for k, v in (S.get('cadence_formulas') or {}).items() if k.startswith('any_') and v][:2]:
+        L.append(f"- 종지({'단조' if 'minor' in k else '장조'}): " + ' / '.join(' '.join(roman(t, mmode) for t in f.split()) for f, _ in v[:3]))
+    if S.get('phrase_end_tonic_dominant') is not None: L.append(f"- 프레이즈 끝 으뜸·딸림화음 {S['phrase_end_tonic_dominant']:.0%}")
+    if S.get('interval_shares'):
+        L.append(f"- 멜로디: 마디당 " + ', '.join(f'{k} {v}' for k, v in S.get('notes_per_bar', {}).items()) + f"음 · 강박 코드톤 {S['chordtone_strong']:.0%} · 같은 음 {S['interval_shares']['repeat']:.0%}, 2도 이내 {S['interval_shares']['step']:.0%}, 5도 이상 도약 {S['interval_shares']['leap5plus']:.0%} · 음역 {S['range_semitones']['median']}반음")
+    for s in songs:
+        ok, leap, rng = mel_check(s)
+        if not ok: L.append(f"- 멜로디를 반주와 구분하지 못한 곡: 5도 이상 도약 {leap:.0%}, 음역 {rng}반음(대중가요 멜로디는 14%·17반음 안팎) — 반주 윗소리를 잡은 것으로 보여 멜로디 통계에서 뺌")
+    for n in S.get('excluded', []): L.append('- ' + n)
+    if S.get('dropped_single_song_items'): L.append(f"- 한 곡에서만 나온 진행·리듬 {S['dropped_single_song_items']}개는 원곡 재현을 막으려고 버렸습니다(같은 느낌의 곡이 2곡 이상이면 남습니다).")
     return '\n'.join(L) + '\n'
 
 def main():
@@ -373,7 +409,7 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

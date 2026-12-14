@@ -52,7 +52,8 @@
 | 항목 | 권장 |
 |---|---|
 | 형식 | **MIDI가 가장 정확**(멜로디 트랙 이름에 melody·lead·멜로디가 있으면 더 좋음) > MusicXML·MXL 악보 > 오디오(mp3·wav·m4a·ogg·flac) |
-| 곡 수 | 카테고리당 **5~20곡**. 3곡부터 섞이고(비중 50%), 5곡 이상이면 70% |
+| 곡 수 | 카테고리당 **5~20곡**. 1곡부터 섞이고(비중 50%), 5곡 이상이면 70%. 1곡뿐이면 코드 이동·화성 리듬·템포만 반영되고, 코드 진행·리듬 패턴은 2곡 이상에 공통으로 나와야 남습니다 |
+| 화면 녹화 | 휴대폰 화면 녹화(mp4)도 됩니다 — 소리만 뽑아 오디오로 분석합니다. 알림음이 섞이지 않게 무음·방해 금지로 녹화해 주세요 |
 | 오디오 | 연주곡(보컬 없음)이 좋습니다. 보컬 곡은 멜로디가 반주와 섞여 덜 정확합니다. 앞 4분만 씁니다 |
 | 박자 | 4/4만(3/4·6/8은 건너뜀) |
 | 이름 | 대화창에 올릴 때 카테고리를 알려 주세요: 기존 id(battle, boss, dungeon, casual, chiptune, menu, fanfare, gameover, rpg, vlog, lofi, cinematic, docu, corporate, comedy, tech, tropical, horror, hiphop, emotional, ballad, pop, citypop, dance, rock, newage, ambient) 또는 새 카테고리 이름 + 가장 비슷한 기존 카테고리 |

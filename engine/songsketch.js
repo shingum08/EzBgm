@@ -308,16 +308,25 @@ const SongSketch = (() => {
     while (out.length < nHalf) for (const t of loop) for (let k = 0; k < span && out.length < nHalf; k++) out.push(t);
     return out;
   }
-  function markovProg(r, nHalf, mode) {
-    const st = S(), next = {};
+  function markovProg(r, nHalf, mode, st = S(), lens = [[2, 5], [1, 2], [4, 1]]) {
+    const next = {};
     for (const [a, b, n] of st.chord_bigram) (next[a] = next[a] || []).push([b, n]);
-    const seq = []; let cur = mode === 'minor' ? '9:m' : '0:M';
+    const home = mode === 'minor' ? '9:m' : '0:M';
+    /* 출발 화음: 으뜸화음, 그 통계에 없으면 그 통계에서 가장 많이 떠나는 화음 */
+    const out = Object.entries(next).map(([a, l]) => [a, l.reduce((x, y) => x + y[1], 0)]);
+    const start = next[home] || !out.length ? home : pickW(r, out);
+    const seq = []; let cur = start;
     while (seq.length < nHalf) {
-      const len = pickW(r, [[2, 5], [1, 2], [4, 1]]);
+      const len = pickW(r, lens);
       for (let k = 0; k < len && seq.length < nHalf; k++) seq.push(cur);
-      cur = next[cur] ? pickW(r, next[cur]) : (mode === 'minor' ? '9:m' : '0:M');
+      cur = next[cur] ? pickW(r, next[cur]) : start;
     }
     return seq;
+  }
+  /* 샘플 카테고리의 화성 리듬(코드 하나 길이) — 샘플 곡 코드 길이 분포(반마디 = 8칸) */
+  function styleLens(st) {
+    const d = st.chord_dur16 || {}, w = [[1, d['8'] || 0], [2, d['16'] || 0], [4, d['32'] || 0]].filter(x => x[1] > 0);
+    return w.length ? w : [[2, 5], [1, 2], [4, 1]];
   }
   function transformProg(r, toks, harm) {
     let t = toks.map(parseTok);
@@ -413,7 +422,12 @@ const SongSketch = (() => {
       const nHalf = need[L] * 2, role = roleOf[L];
       const loops = progPool(st.section_loops, role, opt.mode), progs = progPool(st.section_progressions, role, opt.mode);
       let toks = null;
-      if (r() < 0.9) {
+      /* 샘플이 적어(진행 목록 없음) 코드 이동 통계만 있는 샘플 카테고리: 샘플 비중만큼 그 샘플의 코드 이동으로 진행을 만든다 */
+      const sty = opt.style && STY()[opt.style.id];
+      if (sty && sty.chord_bigram && sty.chord_bigram.length && !Object.keys(sty.section_progressions || {}).length && r() < opt.style.w) {
+        toks = markovProg(r, nHalf, opt.mode, sty, styleLens(sty)); srcL[L] = 'style';
+      }
+      if (!toks && r() < 0.9) {
         /* 출처 고르기: 참고 비중에 따라 코드표 루프(한국·일본) 또는 실측 진행(일본·중국) */
         const useLoop = loops.length && (!progs.length || r() < st.loopShare);
         if (useLoop) { toks = loopToHalves(r, pickW(r, loops).split(' '), nHalf); srcL[L] = 'loop'; }
@@ -421,7 +435,7 @@ const SongSketch = (() => {
       }
       if (!toks) { toks = markovProg(r, nHalf, opt.mode); srcL[L] = 'markov'; }
       toks = applyCadences(r, toks, need[L], role, opt.mode);
-      byL[L] = transformProg(r, toks, G.harm);
+      byL[L] = srcL[L] === 'style' ? toks.map(parseTok) : transformProg(r, toks, G.harm);   /* 샘플 코드 색(7화음 등)은 그대로 */
       if (opt.dreamy) byL[L] = byL[L].map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : (c.q === 'm' && c.deg === 9 && r() < 0.35 ? Object.assign({}, c, { q: 'm7' }) : c));
     }
     const tonicTok = opt.mode === 'minor' ? { deg: 9, q: G.harm === 'airy' || G.harm === 'drone' ? 'm7' : 'm', bass: null } : { deg: 0, q: G.harm === 'jazzy' ? 'M7' : (G.harm === 'airy' || G.harm === 'drone' ? 'add9' : 'M'), bass: null };
@@ -836,7 +850,8 @@ const SongSketch = (() => {
         const base = GENRES[meta.base] && !GENRES[meta.base].fromStyle ? meta.base : 'pop';
         GENRES[id] = Object.assign({}, GENRES[base], { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
       }
-      const words = [...(meta.keywords || []), ...String(meta.name || '').split('·').map(x => x.trim()).filter(x => x.length >= 2)];
+      const nm = String(meta.name || ''), body = nm.includes(' · ') ? nm.split(' · ').slice(1).join('·') : nm;   /* "게임 · 추억·회상" → 추억, 회상 (앞 묶음 이름은 빼고) */
+      const words = [...(meta.keywords || []), ...body.split('·').map(x => x.trim()).filter(x => x.length >= 2)];
       if (GENRES[id].fromStyle && words.length) STYLE_NAMES.push([id, words.map(x => x.toLowerCase())]);
     }
   }
@@ -862,7 +877,7 @@ const SongSketch = (() => {
     let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
     const form = planForm(r, { length: opts.length || (G.form === 'loop' ? 'short' : 'full'), form: G.form });   /* 게임·영상 루프 카테고리는 기본 짧게 */
-    const opt = { mode, dreamy: !!opts.dreamy };
+    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
