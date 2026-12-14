@@ -315,6 +315,9 @@ const SongSketch = (() => {
   const parseTok = s => { const [d, rest] = s.split(':'); const [q, b] = rest.split('/'); return { deg: +d, q: Q[q] ? q : 'M', bass: b === undefined ? null : +b }; };
   const tokStr = c => c.deg + ':' + c.q + (c.bass !== null && c.bass !== undefined ? '/' + c.bass : '');
   function chordTones(c) { return Q[c.q].map(x => mod12(c.deg + x)); }
+  /* 멜로디·대선율이 짚는 코드톤(v1.13.1, 규칙): 조 안 음만 — 장식 코드(E7·F#dim·빌린 iv 등)의 조 밖 음(G#·F#·A♭)은 반주만 낸다.
+     조 안 구성음이 없으면(드묾) 원래 코드톤 */
+  function melodyTones(c) { const ct = chordTones(c), ink = ct.filter(x => SCALE.has(x)); return ink.length ? ink : ct; }
 
   const ROLE_FALLBACK = { verse: ['verse'], chorus: ['chorus'], pre: ['pre', 'verse'], post: ['post', 'chorus'], bridge: ['bridge', 'pre', 'verse'] };
   function progPool(table, role, mode) {
@@ -394,15 +397,16 @@ const SongSketch = (() => {
   const FAM = { 0: ['M', 'M7', 'add9', '6', 'M9', 'sus2', 'sus4'], 5: ['M', 'M7', 'add9', '6', 'M9', 'sus2'], 7: ['M', '7', '9', 'sus4', '7sus4', '11', '13', 'add9'],
     2: ['m', 'm7', 'm9', 'madd9', 'm11'], 4: ['m', 'm7', 'm9', 'm11'], 9: ['m', 'm7', 'm9', 'madd9', 'm11', 'm6'], 11: ['dim', 'm7b5'] };
   const DOM = ['M', '7', '9', '13'], DIM = ['dim', 'dim7', 'm7b5'];
-  function chordOK(c, n, mode) {
+  function chordOK(c, n, mode, late = true) {
     const d = c.deg, q = c.q, to = n ? mod12(n.deg - d) : null;
     if (FAM[d] && FAM[d].includes(q)) return true;                                   /* 조 안 화음 */
     if (DOM.includes(q) && n && to === 5 && [0, 2, 4, 5, 7, 9].includes(n.deg)) return true;   /* 부속7(다음 코드의 V) */
     if (DIM.includes(q) && n && (to === 1 || to === 11)) return true;               /* 경과 dim: 반음 위·아래로 */
     if (q === 'aug' && n && ((d === 7 && n.deg === 0) || (d === 0 && [5, 9].includes(n.deg)) || to === 5)) return true;   /* V+ → I, I+ → IV·vi */
-    if (d === 5 && ['m', 'm7', 'm6'].includes(q) && n && [0, 7].includes(n.deg)) return true;   /* 빌린 iv → I·V */
-    if (d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI */
-    if (d === 8 && ['M', 'M7', 'add9'].includes(q) && n && [10, 7, 0].includes(n.deg)) return true;   /* ♭VI → ♭VII·V·I */
+    /* 장조의 빌린 화음(iv·♭VI·♭VII): 섹션 끝 2마디(마무리 자리)에서만 — 곡 중간에 갑자기 어두워지지 않게 */
+    if (late && d === 5 && ['m', 'm7', 'm6'].includes(q) && n && [0, 7].includes(n.deg)) return true;   /* 빌린 iv → I·V */
+    if (late && d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI */
+    if (late && d === 8 && ['M', 'M7', 'add9'].includes(q) && n && [10, 7, 0].includes(n.deg)) return true;   /* ♭VI → ♭VII·V·I */
     if (mode === 'minor' && d === 4 && ['M', '7', 'aug'].includes(q) && n && n.deg === 9) return true;   /* 단조 V(7) → i */
     if (mode === 'minor' && d === 10 && ['M', 'M7'].includes(q) && n && n.deg === 9) return true;   /* 단조 ♭II(나폴리·프리지아) → i — 보스·던전 샘플에 흔하다 */
     return false;
@@ -413,7 +417,7 @@ const SongSketch = (() => {
       const c = out[i]; let j = i + 1; while (j < out.length && tokStr(out[j]) === tokStr(c)) j++;
       const n = out[j] || out[0];
       if (c.bass !== null && c.bass !== undefined && !(Q[c.q] || Q.M).map(x => mod12(x)).includes(mod12(c.bass)) && ![0, 2, 4, 5, 7, 9, 11].includes(mod12(c.deg + c.bass))) c.bass = null;
-      if (chordOK(c, n, mode)) continue;
+      if (chordOK(c, n, mode, mode === 'minor' || i >= out.length - 4)) continue;
       const r7 = (Q[c.q] || Q.M).length >= 4, rep7 = simplifyChord(Object.assign({}, c, { q: c.q }), n, mode, out[i - 1], false);
       const nc = { deg: rep7.deg, q: rep7.q === '7' ? '7' : (r7 ? SIMPLE7[rep7.deg] : SIMPLE[rep7.deg]), bass: null };
       for (let k = i; k < j; k++) out[k] = nc;
@@ -657,7 +661,7 @@ const SongSketch = (() => {
     let prev = prevPitch, prevNCT = false;
     const byBar = {};
     notes.forEach((nt, i) => {
-      const c = chordsAt(Math.max(0, nt.t)), ct = chordTones(c);
+      const c = chordsAt(Math.max(0, nt.t)), ct = melodyTones(c);
       const strong = nt.t >= 0 && (nt.t % 8 === 0 || nt.d >= 6);
       /* 프레이즈 끝음: 구간 마지막 음, 16마디 구간의 8마디째 마지막 음 → 종지 코드의 코드톤 + 실측 끝음 분포 */
       const isLast = i === notes.length - 1 || (nt.bar % 8 === 7 && notes[i + 1] && notes[i + 1].bar !== nt.bar);
@@ -901,7 +905,7 @@ const SongSketch = (() => {
     const chords = song.chords;
     const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
     const kr = ch => song.keyRef + (ch.sec.shift || 0);
-    const pcs = ch => chordTones(ch.c).map(x => mod12(x + kr(ch)));
+    const pcs = ch => melodyTones(ch.c).map(x => mod12(x + kr(ch)));
     const isCT = nt => pcs(at(nt.t)).includes(mod12(nt.p));
     let moved = 0, cut = 0;
     for (let pass = 0; pass < 2; pass++) {
@@ -930,7 +934,7 @@ const SongSketch = (() => {
   function makeCounter(r, song, melody) {
     const out = [], chords = song.chords;
     const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
-    const pcsAt = t => { const ch = at(t); return chordTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
+    const pcsAt = t => { const ch = at(t); return melodyTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
     const melodicAt = t => { const s = song.secs.find(x => t >= x.b0 * 16 && t < (x.b0 + x.n) * 16); return s && MELODIC.has(s.role) ? s : null; };
     for (const m of melody) {
       if (m.d < 4 || !melodicAt(m.t)) continue;
@@ -938,7 +942,7 @@ const SongSketch = (() => {
       for (const iv of [3, 4, 8, 9, 5, 7]) if (ct.includes(mod12(m.p - iv))) { best = m.p - iv; break; }
       if (best !== null && r() < 0.85) {
         const nx = chords.find(c => c.t > m.t && c.t < m.t + m.d);   /* 다음 코드와 부딪히면 코드가 바뀌는 지점에서 자른다 */
-        const d = nx && !chordTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
+        const d = nx && !melodyTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
         out.push({ t: m.t, d, p: best, v: (m.v || 0.7) * 0.7 });
       }
     }
