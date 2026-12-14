@@ -193,7 +193,7 @@ def match_chord(h, bass_pc=None):
             if best is None or sc > best[0]: best = (sc, r, q)
     return best[1], best[2]
 
-def analyze_song(path):
+def analyze_song(path, tempo_hint=None):
     ext = os.path.splitext(path)[1].lower()
     tracks, beats, tempo, chroma = (load_midi if ext in MIDI_EXT else load_score if ext in SCORE_EXT else load_audio)(path)
     t16 = make_grid(beats)
@@ -203,7 +203,13 @@ def analyze_song(path):
         ioi = [b2['t'] - a2['t'] for a2, b2 in zip(sk, sk[1:]) if 0 < b2['t'] - a2['t'] <= 16]
         # 박마다 새 음이 하나꼴도 안 되는 느린 곡(120BPM 넘게 잡힘)도 두 배 오검출로 본다
         span_beats = max(1, len(beats) - 1); onsets_per_beat = len({x['t'] for x in sk}) / span_beats
-        if (ioi and st.median(ioi) >= 4) or (tempo > 120 and onsets_per_beat < 1.1): beats = beats[::2]; tempo /= 2; t16 = make_grid(beats)
+        if not tempo_hint and ((ioi and st.median(ioi) >= 4) or (tempo > 120 and onsets_per_beat < 1.1)): beats = beats[::2]; tempo /= 2; t16 = make_grid(beats)
+    if chroma is not None and tempo_hint:
+        # style.json tempo_hint(숫자 또는 {파일 이름: 숫자}): ½·1·2배 중 들은 템포에 가장 가까운 쪽으로 박을 다시 잡는다
+        k = min((0.5, 1, 2), key=lambda f: abs(tempo * f - tempo_hint))
+        if k == 0.5: beats = beats[::2]
+        elif k == 2: bb = list(beats); beats = [x for a2, b2 in zip(bb, bb[1:]) for x in (a2, (a2 + b2) / 2)] + bb[-1:]
+        tempo *= k; t16 = make_grid(beats)
     mel_tr, acc = pick_melody(tracks, beats) if chroma is None else (None, tracks)
     allnotes = [n for t in tracks for n in t['notes']]
     mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else (skyline(allnotes, t16, lo=58) if chroma is None else clean_octaves(track_melody(allnotes, t16)))
@@ -456,7 +462,8 @@ def main():
         for fn in sorted(os.listdir(d)):
             if not fn.lower().endswith(MIDI_EXT + SCORE_EXT + AUDIO_EXT): continue
             try:
-                s = analyze_song(os.path.join(d, fn))
+                th = meta.get('tempo_hint'); th = th.get(fn) if isinstance(th, dict) else th
+                s = analyze_song(os.path.join(d, fn), th)
                 if s['bars'] < 4 or len(s['mel']) < 8 or len(s['ch']) < 2: raise ValueError('너무 짧거나 멜로디·코드를 찾지 못함')
                 s['secs'] = segment(s); s['id'] = fn
                 songs.append(s)
@@ -467,7 +474,7 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)

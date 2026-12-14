@@ -358,6 +358,8 @@ const SongSketch = (() => {
      마지막에 모든 코드를 조 안 3화음으로 맞춘다: 7화음·add9·sus → 3화음, 자리바꿈 없앰, 조 밖 근음 → 구성음이 가장 많이 겹치는 조 안 화음.
      단조(나란한조 장조 기준 vi 중심)는 으뜸화음 앞 V(E7 → Am)만 허용. */
   const SIMPLE = { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm' };
+  /* 심플 7화음('simple7', 퓨전 재즈 등 카테고리 기본): 같은 조 안 화음에 7음만 얹는다 — I△7·ii7·iii7·IV△7·V7·vi7 */
+  const SIMPLE7 = { 0: 'M7', 2: 'm7', 4: 'm7', 5: 'M7', 7: '7', 9: 'm7' };
   const MONEY = {
     major: [['0:M 7:M 9:m 5:M', 30], ['0:M 9:m 5:M 7:M', 15], ['5:M 7:M 4:m 9:m', 15], ['0:M 4:m 9:m 5:M', 10], ['5:M 0:M 7:M 9:m', 10], ['5:M 7:M 9:m 0:M', 10]],
     minor: [['9:m 5:M 0:M 7:M', 40], ['9:m 5:M 7:M 9:m', 15], ['9:m 7:M 5:M 7:M', 15], ['9:m 0:M 7:M 5:M', 15], ['9:m 4:m 5:M 7:M', 10]]
@@ -374,8 +376,9 @@ const SongSketch = (() => {
     return out;
   }
   const PCS = c => (Q[c.q] || Q.M).map(x => mod12(c.deg + x));
-  function simplifyChord(c, next, mode, prev) {
+  function simplifyChord(c, next, mode, prev, sev) {
     if (mode === 'minor' && c.deg === 4 && (c.q === '7' || c.q === 'M') && next && next.deg === 9 && !(prev && prev.deg === 4)) return { deg: 4, q: '7', bass: null };   /* 단조 V7 → i (v 바로 뒤는 v 그대로) */
+    if (sev) { const b = simplifyChord(c, next, mode, prev, false); return b.deg === 4 && b.q === '7' ? b : { deg: b.deg, q: SIMPLE7[b.deg], bass: null }; }
     if (SIMPLE[c.deg]) return { deg: c.deg, q: SIMPLE[c.deg], bass: null };
     const have = PCS(c);
     let best = null, bs = -1;
@@ -497,10 +500,10 @@ const SongSketch = (() => {
       toks = applyCadences(r, toks, need[L], role, opt.mode, simple);
       byL[L] = srcL[L] === 'style' ? toks.map(parseTok) : transformProg(r, toks, G.harm);   /* 샘플 코드 색(7화음 등)은 그대로 */
       if (opt.dreamy) byL[L] = byL[L].map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : (c.q === 'm' && c.deg === 9 && r() < 0.35 ? Object.assign({}, c, { q: 'm7' }) : c));
-      if (simple) byL[L] = byL[L].map((c, i, a) => simplifyChord(c, a[i + 1], opt.mode, a[i - 1]));
+      if (simple) byL[L] = byL[L].map((c, i, a) => simplifyChord(c, a[i + 1], opt.mode, a[i - 1], opt.harmony === 'simple7'));
     }
-    const simpleH = opt.harmony !== 'stats';
-    const tonicTok = opt.mode === 'minor' ? { deg: 9, q: !simpleH && (G.harm === 'airy' || G.harm === 'drone') ? 'm7' : 'm', bass: null } : { deg: 0, q: simpleH ? 'M' : G.harm === 'jazzy' ? 'M7' : (G.harm === 'airy' || G.harm === 'drone' ? 'add9' : 'M'), bass: null };
+    const simpleH = opt.harmony !== 'stats', sev = opt.harmony === 'simple7';
+    const tonicTok = opt.mode === 'minor' ? { deg: 9, q: sev || (!simpleH && (G.harm === 'airy' || G.harm === 'drone')) ? 'm7' : 'm', bass: null } : { deg: 0, q: sev ? 'M7' : simpleH ? 'M' : G.harm === 'jazzy' ? 'M7' : (G.harm === 'airy' || G.harm === 'drone' ? 'add9' : 'M'), bass: null };
     const chorusL = melodic.find(L => roleOf[L] === 'chorus') || melodic[0];
     const verseL = melodic.find(L => roleOf[L] === 'verse') || melodic[0];
     for (const s of form.secs) {
@@ -912,7 +915,7 @@ const SongSketch = (() => {
       if (!GENRES[id] || GENRES[id].fromStyle) {
         const base = GENRES[meta.base] && !GENRES[meta.base].fromStyle ? meta.base : 'pop';
         /* style.json "arr": 바탕 카테고리 편곡 중 바꿀 것(드럼·반주·악기 등)만 */
-        const ARR = ['drums', 'bass', 'comp', 'pad', 'lead', 'inst', 'counter', 'center', 'reverb', 'sparse', 'rhyT', 'harm', 'swing', 'keyChange', 'form'];
+        const ARR = ['drums', 'bass', 'comp', 'pad', 'lead', 'inst', 'counter', 'center', 'reverb', 'sparse', 'rhyT', 'harm', 'swing', 'keyChange', 'form', 'harmony'];
         const arr = Object.fromEntries(Object.entries(meta.arr || {}).filter(([k]) => ARR.includes(k)));
         GENRES[id] = Object.assign({}, GENRES[base], arr, { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
       }
@@ -943,7 +946,9 @@ const SongSketch = (() => {
     let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
     const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
-    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: opts.harmony === 'stats' ? 'stats' : 'simple' };
+    /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
+    const hm = ['stats', 'simple', 'simple7'].includes(opts.harmony) ? opts.harmony : (['stats', 'simple', 'simple7'].includes(G.harmony) ? G.harmony : 'simple');
+    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
