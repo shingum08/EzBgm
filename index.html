@@ -64,7 +64,7 @@ button,select,input,textarea{font:inherit;color:inherit}
     <label>템포 <input id="oTempo" type="number" inputmode="numeric" min="50" max="180" placeholder="자동"></label>
     <label>길이 <select id="oLen"><option value="">문장에서</option><option value="short">짧게 (첫 후렴까지)</option><option value="full">전체 곡</option></select></label>
     <label>전조 <select id="oKc"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
-    <label>음질 <select id="oQual"><option value="sf">고음질 사운드폰트 (GeneralUser GS)</option><option value="std">가벼운 샘플 (FluidR3)</option><option value="hq">다른 샘플 (MusyngKite)</option></select></label>
+    <label>음질 <select id="oQual"><option value="sf">고음질 (Salamander 피아노 + GeneralUser GS)</option><option value="std">가벼운 샘플 (FluidR3)</option><option value="hq">다른 샘플 (MusyngKite)</option></select></label>
     <label>인트로 드럼 <select id="oIntroD"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
     <label>멜로디 악기 <select id="oLead"><option value="">문장·장르에서</option></select></label>
     <label>멜로디 <select id="oMel"><option value="">코드 구성음 중심</option><option value="stats">실측 분포(경과음·반음 많음)</option></select></label>
@@ -141,7 +141,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .foot{font-size:13px;color:var(--mute);padding-top:0}
 .foot a{color:inherit}
 </style>
-<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스.</div></footer>
+<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스.</div></footer>
 
 <script id="engine">
 /* 생성 파일 — tools/analyze_pop.py 산출물. 손으로 고치지 말 것. 통계만 수록. 출처·라이선스: DATA-SOURCES.md (kr·jp = CC BY-NC 4.0, cn = MIT) */
@@ -248,7 +248,7 @@ const SongSketch = (() => {
   /* 카테고리 묶음(앱의 고르기 화면) */
   const GROUPS = { pop: '대중가요', game: '게임', media: '영상·미디어', mood: '무드·힐링' };
   const GENRES = {
-    ballad:  { group: 'pop', ex: '비 오는 밤에 듣는 애절한 발라드, 마지막 후렴에서 전조', name: '발라드', tempo: [62, 78], minor: 0.55, harm: 'asis', rhyT: 'slow', drums: 'ballad', bass: 'ballad', comp: 'arp', pad: 'strings', lead: 'flute', keyChange: 0.5, sparse: 0.05, center: 67 },
+    ballad:  { group: 'pop', ex: '비 오는 밤에 듣는 애절한 발라드, 마지막 후렴에서 전조', name: '발라드', tempo: [62, 78], minor: 0.55, harm: 'asis', rhyT: 'slow', drums: 'ballad', bass: 'ballad', comp: 'arp', pad: 'strings', lead: 'piano', keyChange: 0.5, sparse: 0.05, center: 67 },
     pop:     { group: 'pop', ex: '산뜻하고 밝은 미디엄 팝, 풀버전', name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
     citypop: { group: 'pop', ex: '여름밤 드라이브 시티팝, 그루비하게', name: '시티팝', tempo: [98, 116], minor: 0.4, harm: 'jazzy', rhyT: 'mid', drums: 'citypop', bass: 'funk', comp: 'epStab', pad: null, lead: 'square', keyChange: 0.2, sparse: 0, center: 70 },
     dance:   { group: 'pop', ex: '신나는 댄스 팝, 운동할 때', name: '댄스 팝 · 운동', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
@@ -1139,14 +1139,19 @@ const SongSketch = (() => {
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
     const str = s => [...new TextEncoder().encode(s)];
     const track = (name, ch, prog, evs) => {
-      const raw = [];
-      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(sw(e.t) * T16), 1, p, Math.round(clamp(e.v || 0.6, 0.05, 1) * 110)]); raw.push([Math.round(sw(e.t + e.d) * T16) - 1, 0, p, 0]); } }
+      const raw = [], piano = prog === 0 || prog === 1;
+      /* 세기 배율(v1.9 믹스): 피아노 반주는 조금 세게(밝은 층), 드럼·베이스도 또렷하게 */
+      const dk = { ballad: 1.9, ost: 1.6, light: 1.3, pulse: 1.3, heartbeat: 1.25, march: 1.2, pop: 1.25, citypop: 1.2 }[GENRES[song.genre] && GENRES[song.genre].drums] || 1.05;   /* 원래 약한 드럼 패턴일수록 더 */
+      const vk = name === 'Drums' ? dk : name === 'Bass' ? 1.25 : name === 'Keys' && piano ? 1.1 : name === 'Melody' ? 1.12 : 1;
+      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(sw(e.t) * T16), 1, p, Math.round(clamp((e.v || 0.6) * vk, 0.05, 1.15) * 110)]); raw.push([Math.round(sw(e.t + e.d) * T16) - 1, 0, p, 0]); } }
       raw.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const out = [0, 0xff, 0x03, ...vlq(str(name).length), ...str(name)];
       if (prog !== null) out.push(0, 0xc0 | ch, prog);
       /* 트랙 볼륨(CC7)·리버브 센드(CC91): 곡 스케치 재생기 믹스와 비슷하게(DAW로 가져가도 균형이 맞게) */
-      const VOL = { Melody: 104, Counter: 78, Keys: 84, Pad: 72, Bass: 100, Drums: 96 }, REV = { Melody: 46, Counter: 50, Keys: 40, Pad: 60, Bass: 10, Drums: 24 };
-      if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, VOL[name], 0, 0xb0 | ch, 91, Math.min(127, REV[name] + (song.dreamy ? 40 : 0)));
+      /* 믹스(v1.9): 피아노를 앞으로(피아노 트랙 +), 베이스·드럼 또렷하게, 패드는 뒤로 */
+      const VOL = { Melody: 120, Counter: 74, Keys: 96, Pad: 56, Bass: 126, Drums: 122 }, REV = { Melody: 46, Counter: 50, Keys: 36, Pad: 60, Bass: 8, Drums: 20 };
+      const vol = VOL[name] + (piano && (name === 'Keys' || name === 'Melody') ? 12 : 0);
+      if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, Math.min(127, vol), 0, 0xb0 | ch, 91, Math.min(127, REV[name] + (song.dreamy ? 40 : 0)));
       let last = 0;
       for (const [t, on, p, v] of raw) { out.push(...vlq(Math.max(0, t - last)), (on ? 0x90 : 0x80) | ch, clamp(p, 0, 127), v); last = Math.max(last, t); }
       out.push(0, 0xff, 0x2f, 0);
@@ -1238,7 +1243,8 @@ if (typeof module !== 'undefined') module.exports = SongSketch;
 const Playback = (() => {
   const SAMPLE_BASE = 'https://gleitz.github.io/midi-js-soundfonts/';
   const SETS = {
-    piano: { font: 'FluidR3_GM', inst: 'acoustic_grand_piano', lo: 33, hi: 96 },
+    /* 피아노: Salamander Grand Piano V3(Alexander Holm, CC BY 3.0) 30개 음 — 같은 폴더 sounds/piano/<MIDI>.mp3, 못 받으면 FluidR3 */
+    piano: { font: 'FluidR3_GM', inst: 'acoustic_grand_piano', lo: 33, hi: 96, local: './sounds/piano/', notes: [21, 24, 27, 30, 33, 36, 39, 42, 45, 48, 51, 54, 57, 60, 63, 66, 69, 72, 75, 78, 81, 84, 87, 90, 93, 96, 99, 102, 105, 108] },
     epiano: { font: 'FluidR3_GM', inst: 'electric_piano_1', lo: 41, hi: 89 },
     nylon: { font: 'FluidR3_GM', inst: 'acoustic_guitar_nylon', lo: 45, hi: 81 },
     ebass: { font: 'FluidR3_GM', inst: 'electric_bass_finger', lo: 28, hi: 60 },
@@ -1265,7 +1271,7 @@ const Playback = (() => {
   };
   /* 장르 → 트랙별 음원(샘플 이름 · 신스 대체 이름) */
   const SOUND = {
-    ballad:  { melody: ['flute', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
+    ballad:  { melody: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
     pop:     { melody: ['squarelead', 'pluck'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     citypop: { melody: ['alto', 'square'], keys: ['epiano', 'epiano'], pad: ['warmpad', 'pad'], bass: ['ebass', 'bass'] },
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
@@ -1288,13 +1294,13 @@ const Playback = (() => {
   /* 음질: 'sf' = GeneralUser GS 사운드폰트(SpessaSynth, 기본, GitHub 데모에서만), 'std' = FluidR3_GM, 'hq' = MusyngKite(같은 GM 악기 이름, 다른 샘플 — 피아노·플루트·첼레스타 등 결이 다르다) */
   let quality = 'sf';
   const fontOf = s => quality === 'hq' ? 'MusyngKite' : s.font;
+  const getAll = (ms, url) => Promise.all(ms.map(m => fetch(url(m)).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => [m, b]))).then(a => Object.fromEntries(a));
   const fetchSet = name => {
-    const key = name + '@' + quality;
+    const s = SETS[name], key = name + '@' + (s.local ? 'local' : quality);
     if (RAW[key]) return RAW[key];
-    const s = SETS[name], ms = []; for (let m = s.lo; m <= s.hi; m += 4) ms.push(m);
-    RAW[key] = Promise.all(ms.map(m => fetch(SAMPLE_BASE + fontOf(s) + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3')
-      .then(r => { if (!r.ok) throw new Error(String(r.status)); return r.arrayBuffer(); }).then(b => [m, b])))
-      .then(a => Object.fromEntries(a)).catch(e => { delete RAW[key]; throw e; });
+    const gm = () => { const ms = []; for (let m = s.lo; m <= s.hi; m += 4) ms.push(m); return getAll(ms, m => SAMPLE_BASE + fontOf(s) + '/' + s.inst + '-mp3/' + NAMES[m % 12] + (Math.floor(m / 12) - 1) + '.mp3'); };
+    /* 자체 음원(local)이 있으면 그것부터, 없으면(대화창 등) GM 샘플 */
+    RAW[key] = (s.local ? getAll(s.notes, m => new URL(s.local + m + '.mp3', document.baseURI).href).catch(gm) : gm()).catch(e => { delete RAW[key]; throw e; });
     return RAW[key];
   };
   async function decodeSet(ac, name) {
@@ -1309,23 +1315,26 @@ const Playback = (() => {
 
   let ctx = null, master = null, rev = null, noiseBuf = null, buses = {}, banks = {};
   let song = null, events = [], playing = false, startAt = 0, offset = 0, ptr = 0, timer = null, onEnd = null;
-  const muted = {}, LEVEL = { melody: 0.55, counter: 0.36, keys: 0.3, pad: 0.2, bass: 0.5, drums: 0.55 };
+  /* 믹스(샘플·신스 재생): 피아노·건반을 앞으로, 베이스·드럼을 또렷하게, 패드는 뒤로 — 사운드폰트 재생은 MIDI CC7(songsketch.js toMidi)이 같은 균형 */
+  const muted = {}, LEVEL = { melody: 0.52, counter: 0.34, keys: 0.42, pad: 0.15, bass: 0.66, drums: 0.68 };
   let mode = 'synth';   /* 'soundfont' | 'samples' | 'synth' — 마지막 재생이 무엇으로 났는지 */
 
   /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
      곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
-  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8', piano: './sounds/piano.sf3?v=1.9',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
   const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
   function loadSF() {
     if (SF.ready) return SF.ready;
     SF.ready = (async () => {
       const lib = await import(new URL(SF.lib, document.baseURI).href);
       await ctx.audioWorklet.addModule(new URL(SF.worklet, document.baseURI).href);
-      const res = await fetch(new URL(SF.bank, document.baseURI).href); if (!res.ok) throw new Error('sound bank ' + res.status);
-      const buf = await res.arrayBuffer();
+      const get = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
+      const [buf, pbuf] = await Promise.all([get(SF.bank), get(SF.piano).catch(() => null)]);
       const synth = new lib.WorkletSynthesizer(ctx);
       synth.connect(master);
       await synth.soundBankManager.addSoundBank(buf, 'main');
+      /* Salamander 그랜드 피아노(0번)를 GeneralUser GS 피아노보다 먼저 */
+      if (pbuf) { await synth.soundBankManager.addSoundBank(pbuf, 'piano'); synth.soundBankManager.priorityOrder = ['piano', 'main']; SF.hasPiano = true; }
       await synth.isReady;
       const seq = new lib.Sequencer(synth, { skipToFirstNoteOn: false });
       seq.loopCount = 0;
@@ -1349,12 +1358,20 @@ const Playback = (() => {
     return mode;
   }
 
+  const MAKEUP = 1.4;   /* 출력 크기: 브라우저 녹음 기준 -13~-16 LUFS, 최고 -1dBFS 안팎 */
+  function softClip(knee, ceil) { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee))); } return c; }
   function ensure() {
     if (ctx) return ctx;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
     master = ctx.createGain(); master.gain.value = 0.9;
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -14; comp.ratio.value = 3;
-    master.connect(comp); comp.connect(ctx.destination);
+    /* 마스터: 저음 살짝(작은 스피커에서 베이스가 들리게) → 컴프레서 → 소리 키우기 → 리미터 → 부드러운 클리핑(tanh) */
+    const lowS = ctx.createBiquadFilter(); lowS.type = 'lowshelf'; lowS.frequency.value = 120; lowS.gain.value = 2.5;
+    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = .8; body.gain.value = 1.2;   /* 베이스 배음·피아노 몸통 */
+    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = .006; comp.release.value = .25;
+    const make = ctx.createGain(); make.gain.value = MAKEUP;
+    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .12;
+    const clip = ctx.createWaveShaper(); clip.curve = softClip(.85, .95);
+    master.connect(lowS); lowS.connect(body); body.connect(comp); comp.connect(make); make.connect(lim); lim.connect(clip); clip.connect(ctx.destination);
     rev = ctx.createConvolver(); const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
     for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
     rev.buffer = ir; rev.connect(master);
