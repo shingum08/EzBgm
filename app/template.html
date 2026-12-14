@@ -65,6 +65,8 @@ button,select,input,textarea{font:inherit;color:inherit}
     <label>길이 <select id="oLen"><option value="">문장에서</option><option value="short">짧게 (첫 후렴까지)</option><option value="full">전체 곡</option></select></label>
     <label>전조 <select id="oKc"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
     <label>음질 <select id="oQual"><option value="sf">고음질 (Salamander 피아노 + GeneralUser GS)</option><option value="std">가벼운 샘플 (FluidR3)</option><option value="hq">다른 샘플 (MusyngKite)</option></select></label>
+    <label>인트로 <select id="oIntro"><option value="">문장에서 (기본 없음 · 바로 벌스)</option><option value="on">넣기</option><option value="off">빼기</option></select></label>
+    <label>코드 <select id="oHarm"><option value="">심플 (머니코드 계열)</option><option value="stats">다채롭게 (실측 진행)</option></select></label>
     <label>인트로 드럼 <select id="oIntroD"><option value="">자동</option><option value="on">켬</option><option value="off">끔</option></select></label>
     <label>멜로디 악기 <select id="oLead"><option value="">문장·장르에서</option></select></label>
     <label>멜로디 <select id="oMel"><option value="">코드 구성음 중심</option><option value="stats">실측 분포(경과음·반음 많음)</option></select></label>
@@ -173,7 +175,7 @@ async function play(fromSec){
   $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 14MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
   const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw()}});
-  $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
+  $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(Salamander 피아노 + GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
   setIcon();cancelAnimationFrame(raf);const loop=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(loop)};loop();
 }
 function stop(){Playback.stop();setIcon();draw()}
@@ -245,8 +247,8 @@ function renderChart(){
 function readOpts(){
   const text=$('#prompt').value;
   const base={genre:'ballad'};const o=ss.parsePrompt(text,base);
-  const g=$('#oGenre').value,m=$('#oMode').value,k=$('#oKey').value,t=+$('#oTempo').value,l=$('#oLen').value,kc=$('#oKc').value,rf=$('#oRef').value,ml=$('#oMel').value,idr=$('#oIntroD').value,ld=$('#oLead').value;
-  if(g)o.genre=g;if(m)o.mode=m;if(k!=='')o.tonic=+k;if(t>=50&&t<=180)o.tempo=t;if(l)o.length=l;if(kc)o.keyChange=kc==='on';if(rf)o.ref=rf;if(ml)o.melody=ml;if(idr)o.introDrums=idr==='on';if(ld)o.lead=ld;
+  const g=$('#oGenre').value,m=$('#oMode').value,k=$('#oKey').value,t=+$('#oTempo').value,l=$('#oLen').value,kc=$('#oKc').value,rf=$('#oRef').value,ml=$('#oMel').value,idr=$('#oIntroD').value,ld=$('#oLead').value,itr=$('#oIntro').value,hm=$('#oHarm').value;
+  if(g)o.genre=g;if(m)o.mode=m;if(k!=='')o.tonic=+k;if(t>=50&&t<=180)o.tempo=t;if(l)o.length=l;if(kc)o.keyChange=kc==='on';if(rf)o.ref=rf;if(ml)o.melody=ml;if(idr)o.introDrums=idr==='on';if(ld)o.lead=ld;if(itr)o.intro=itr==='on';if(hm)o.harmony=hm;
   o.prompt=text;return o;   /* 길이를 안 정하면 카테고리 기본(게임·영상 루프는 짧게) */
 }
 function build(p){
@@ -267,7 +269,7 @@ $('#prompt').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.metaKey||e
 $('#playBtn').addEventListener('click',()=>{if(!song)return;if(playing())stop();else{const o=pos();play(o>=song.bars*16*spb()-.05?0:o)}});
 $('#reMel').addEventListener('click',()=>{if(!params)return;build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:Math.floor(Math.random()*1e9)}))});
 $('#reHarm').addEventListener('click',()=>{if(!params)return;build(Object.assign({},params,{harmSeed:Math.floor(Math.random()*1e9),melSeed:Math.floor(Math.random()*1e9)}))});
-$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed});
+$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony==='stats'?'stats':undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed});
   try{await navigator.clipboard.writeText(rec);$('#status').textContent='레시피를 복사했습니다. 같은 값으로 엔진을 돌리면 같은 곡이 나옵니다.'}catch(_){$('#status').textContent='복사가 막혀 있습니다. 레시피: '+rec}});
 $('#dlBtn').addEventListener('click',async()=>{if(!song||!downloads)return;
   const base=('songsketch-'+song.genre+'-'+song.seed);

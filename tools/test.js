@@ -22,13 +22,13 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
     if(s.diag.chordtoneStrong<1)throw 'strong non-chord '+ref+genre+seed+' '+s.diag.chordtoneStrong;
     if(s.diag.chromatic>0)throw 'chromatic '+ref+genre+seed;
     strictAgg.push(s.diag);}
-  const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats'}).diag);
+  const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats',harmony:'stats'}).diag);   // 실측 비교는 실측 멜로디 + 실측 코드 진행
   if(seed===1){const s2=SS.generate({genre,length,seed,ref});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
 console.log('songs',n,'errors',errs);
 {const m=a=>a.reduce((x,y)=>x+y,0)/a.length;const md=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a[a.length>>1]};
  console.log('코드 구성음 모드(기본)',strictAgg.length,'곡: 강박 코드톤',m(strictAgg.map(d=>d.chordtoneStrong)).toFixed(3),'· 모든 음 코드톤',m(strictAgg.map(d=>d.chordtoneAll)).toFixed(3),'· 반음계 음',m(strictAgg.map(d=>d.chromatic)).toFixed(4),'· 같은 음 반복',md(strictAgg.map(d=>d.repeatNote)).toFixed(3),'· 반음 진행',md(strictAgg.map(d=>d.semitone)).toFixed(3),'· 프레이즈 끝 I·V',m(strictAgg.map(d=>d.phraseEnd||0)).toFixed(2));
- console.log('아래 표는 실측 분포 모드(melody:\'stats\') — 실측 비교용');}
+ console.log('아래 표는 실측 분포 모드(melody·harmony:\'stats\') — 실측 비교용');}
 const med=a=>{a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x)).sort((x,y)=>x-y);return a.length?a[a.length>>1]:null};
 const f=(x,d=2)=>x===null?'—':x.toFixed(d);
 console.log('참고'.padEnd(20),'음/마디 강박CT 후렴-벌스 반복마디 최고음위치 최고음섹션 반음진행 같은음 프레이즈끝I·V');
