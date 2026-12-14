@@ -848,7 +848,10 @@ const SongSketch = (() => {
       const meta = St.meta || {};
       if (!GENRES[id] || GENRES[id].fromStyle) {
         const base = GENRES[meta.base] && !GENRES[meta.base].fromStyle ? meta.base : 'pop';
-        GENRES[id] = Object.assign({}, GENRES[base], { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
+        /* style.json "arr": 바탕 카테고리 편곡 중 바꿀 것(드럼·반주·악기 등)만 */
+        const ARR = ['drums', 'bass', 'comp', 'pad', 'lead', 'inst', 'counter', 'center', 'reverb', 'sparse', 'rhyT', 'harm', 'swing', 'keyChange', 'form'];
+        const arr = Object.fromEntries(Object.entries(meta.arr || {}).filter(([k]) => ARR.includes(k)));
+        GENRES[id] = Object.assign({}, GENRES[base], arr, { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
       }
       const nm = String(meta.name || ''), body = nm.includes(' · ') ? nm.split(' · ').slice(1).join('·') : nm;   /* "게임 · 추억·회상" → 추억, 회상 (앞 묶음 이름은 빼고) */
       const words = [...(meta.keywords || []), ...body.split('·').map(x => x.trim()).filter(x => x.length >= 2)];

@@ -133,6 +133,51 @@ def skyline(notes, t16, lo=55):
         clean.append(m)
     return clean
 
+def track_melody(notes, t16, lo=60, w_amp=1.0, w_dur=0.3, w_hi=0.4, w_jump=1.2, w_skip=0.1, look=8):
+    """오디오용 멜로디 추적: 16분음표 칸마다 후보 음 하나를 고르거나 건너뛰는 동적 계획법.
+    점수 = 세기 + 길이 + 높이 − 앞 음에서 온음 넘게 튄 만큼 − 건너뛴 칸. 멜로디가 쉬는 동안 반주 음으로 칸을 채우는 것을 줄인다.
+    POP909 8곡 합성 음원(정답 멜로디 있음)에서 맞춘 값: 칸 정확도 0.697(윗소리 방식 0.664), 5도 이상 도약 0.159(정답 0.157, 윗소리 0.32)."""
+    by = {}
+    for s, e, p, v in notes:
+        if p < lo: continue
+        t = t16(s); by.setdefault(t, []).append((p, max(1, t16(e) - t), v / 127))
+    slots = sorted(by); n = len(slots)
+    if not n: return []
+    cand = [by[t] for t in slots]
+    own = lambda c: w_amp * c[2] + w_dur * min(c[1], 8) / 8 + w_hi * (c[0] - 60) / 12
+    best = [[0.0] * len(c) for c in cand]; back = [[None] * len(c) for c in cand]
+    for i in range(n):
+        for k, c in enumerate(cand[i]):
+            bv, bb, sc = own(c) - w_skip * min(i, look), None, own(c)
+            for j in range(max(0, i - look), i):
+                for kk, cc in enumerate(cand[j]):
+                    v = best[j][kk] + sc - w_jump * max(0, abs(c[0] - cc[0]) - 2) / 12 - w_skip * (i - j - 1)
+                    if v > bv: bv, bb = v, (j, kk)
+            best[i][k], back[i][k] = bv, bb
+    cur = max(((i, k) for i in range(max(0, n - look), n) for k in range(len(cand[i]))), key=lambda x: best[x[0]][x[1]] - w_skip * (n - 1 - x[0]))
+    path = []
+    while cur: path.append(cur); cur = back[cur[0]][cur[1]]
+    out = []
+    for i, k in reversed(path):
+        p, d, a = cand[i][k]; t = slots[i]
+        if out and out[-1]['t'] + out[-1]['d'] > t: out[-1]['d'] = max(1, t - out[-1]['t'])
+        out.append({'t': t, 'd': min(d, 16), 'p': p, 'v': int(a * 127)})
+    return out
+
+def clean_octaves(mel):
+    """오디오 멜로디의 옥타브 오검출 정리: 이웃(앞뒤 4음) 중앙값에서 9반음 넘게 떨어진 음은 ±12로 옮겨 5반음 안에 들면 옮기고,
+    그래도 멜로디 음역(10~90% 분위 ±5반음) 밖이면 뺀다"""
+    if len(mel) < 8: return mel
+    ps = [m['p'] for m in mel]; out = []
+    for i, m in enumerate(mel):
+        nb = ps[max(0, i - 4):i] + ps[i + 1:i + 5]; med = st.median(nb); p = m['p']
+        if abs(p - med) > 9:
+            for q in (p - 12, p + 12):
+                if abs(q - med) <= 5: p = q
+        out.append(dict(m, p=p))
+    qs = sorted(x['p'] for x in out); lo, hi = qs[int(len(qs) * .1)] - 5, qs[int(len(qs) * .9)] + 5
+    return [x for x in out if lo <= x['p'] <= hi]
+
 # ═══════════ 조성·코드 ═══════════
 TEMPL = {'M': [0, 4, 7], 'm': [0, 3, 7], '7': [0, 4, 7, 10], 'M7': [0, 4, 7, 11], 'm7': [0, 3, 7, 10], 'sus4': [0, 5, 7], 'dim': [0, 3, 6]}
 PEN = {'M': 0, 'm': 0, '7': .06, 'M7': .06, 'm7': .05, 'sus4': .08, 'dim': .1}
@@ -156,10 +201,12 @@ def analyze_song(path):
         # 두 배 빠르기 오검출: 멜로디 음 간격 중앙값이 4분음표 이상이면(느린 곡을 8분음표 박으로 잡은 것) 박을 하나 건너 쓴다
         sk = skyline(tracks[0]['notes'], t16, lo=60)
         ioi = [b2['t'] - a2['t'] for a2, b2 in zip(sk, sk[1:]) if 0 < b2['t'] - a2['t'] <= 16]
-        if ioi and st.median(ioi) >= 4: beats = beats[::2]; tempo /= 2; t16 = make_grid(beats)
+        # 박마다 새 음이 하나꼴도 안 되는 느린 곡(120BPM 넘게 잡힘)도 두 배 오검출로 본다
+        span_beats = max(1, len(beats) - 1); onsets_per_beat = len({x['t'] for x in sk}) / span_beats
+        if (ioi and st.median(ioi) >= 4) or (tempo > 120 and onsets_per_beat < 1.1): beats = beats[::2]; tempo /= 2; t16 = make_grid(beats)
     mel_tr, acc = pick_melody(tracks, beats) if chroma is None else (None, tracks)
     allnotes = [n for t in tracks for n in t['notes']]
-    mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else skyline(allnotes, t16, lo=58 if chroma is None else 60)
+    mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else (skyline(allnotes, t16, lo=58) if chroma is None else clean_octaves(track_melody(allnotes, t16)))
     # 조성
     hist = [0.0] * 12
     for s, e, p, v in allnotes: hist[p % 12] += max(.05, e - s)
@@ -197,7 +244,7 @@ def analyze_song(path):
         else: ch.append({'t': h0, 'd': 8, 'c': c})
     ch = [x for x in ch if x['c'] is not None]
     mel = [{'t': m['t'], 'd': m['d'], 'p': m['p'] - ref} for m in mel_raw if m['t'] >= 0]
-    return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline'), 'vel': mel_raw}
+    return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline' if chroma is None else 'audio'), 'vel': mel_raw}
 
 # ═══════════ 섹션 나누기 ═══════════
 def segment(song, thr=0.35, CW=0.35, band=2.0):
@@ -341,6 +388,13 @@ def category_stats(songs):
     if S.get('form_templates'):
         before = len(S['form_templates']); S['form_templates'] = [e for e in S['form_templates'] if ('form_templates', '', json.dumps(e[:-1])) in keep]; dropped += before - len(S['form_templates'])
     S['tempo']['all'] = sorted(s['tempo'] for s in songs)
+    # 코드 이동 잡음 거르기(오디오 코드 인식 오류): 3번 미만이거나, 그 코드에서 떠나는 이동의 10% 미만인 것은 뺀다
+    big = S.get('chord_bigram') or []
+    out_tot = collections.Counter()
+    for a, b, n in big: out_tot[a] += n
+    far = lambda tok: int(tok.split(':')[0]) in (1, 6)   # 조에서 먼 근음(♭II·♯IV) — 곡 안 전조가 원래 조 기준으로 세어진 것일 때가 많다
+    S['chord_bigram'] = [[a, b, n] for a, b, n in big if n >= (6 if far(a) or far(b) else 3) and n >= 0.1 * out_tot[a]]
+    S['chord_bigram_dropped'] = len(big) - len(S['chord_bigram'])
     for k in [k for k, v in S.items() if v in ([], {}, None)]: del S[k]
     S['dropped_single_song_items'] = dropped
     return S
@@ -355,7 +409,7 @@ def roman(tok, mode):
 
 def report(cid, meta, songs, S, fails):
     mmode = 'minor' if S['tempo']['minor_share'] > 0.5 else 'major'
-    src = collections.Counter('MIDI·악보 트랙' if s['mel_src'] not in ('skyline', 'audio') else '윗소리(오디오·합친 트랙)' for s in songs)
+    src = collections.Counter('MIDI·악보 트랙' if s['mel_src'] not in ('skyline', 'audio') else ('오디오 멜로디 추적' if s['mel_src'] == 'audio' else '윗소리(합친 트랙)') for s in songs)
     L = [f"## {meta.get('name', cid)} (`{cid}`)", '',
          f"- 분석한 곡: {len(songs)}곡" + (f" (읽지 못한 파일 {len(fails)}개)" if fails else '') + ' · 멜로디 출처: ' + ', '.join(f'{k} {v}' for k, v in src.items()),
          f"- 템포: {S['tempo']['all']} → 중앙값 {S['tempo']['q'][1]:.0f} BPM · 단조 비율 {S['tempo']['minor_share']:.0%}"]
@@ -370,7 +424,8 @@ def report(cid, meta, songs, S, fails):
         L.append(f"- 종지({'단조' if 'minor' in k else '장조'}): " + ' / '.join(' '.join(roman(t, mmode) for t in f.split()) for f, _ in v[:3]))
     if S.get('phrase_end_tonic_dominant') is not None: L.append(f"- 프레이즈 끝 으뜸·딸림화음 {S['phrase_end_tonic_dominant']:.0%}")
     if S.get('interval_shares'):
-        L.append(f"- 멜로디: 마디당 " + ', '.join(f'{k} {v}' for k, v in S.get('notes_per_bar', {}).items()) + f"음 · 강박 코드톤 {S['chordtone_strong']:.0%} · 같은 음 {S['interval_shares']['repeat']:.0%}, 2도 이내 {S['interval_shares']['step']:.0%}, 5도 이상 도약 {S['interval_shares']['leap5plus']:.0%} · 음역 {S['range_semitones']['median']}반음")
+        npb = S.get('notes_per_bar') or {}
+        L.append(f"- 멜로디: " + (f"마디당 {min(npb.values()):.1f}~{max(npb.values()):.1f}음 · " if npb else '') + f"강박 코드톤 {S['chordtone_strong']:.0%} · 같은 음 {S['interval_shares']['repeat']:.0%}, 2도 이내 {S['interval_shares']['step']:.0%}, 5도 이상 도약 {S['interval_shares']['leap5plus']:.0%} · 음역 {S['range_semitones']['median']}반음")
     for s in songs:
         ok, leap, rng = mel_check(s)
         if not ok: L.append(f"- 멜로디를 반주와 구분하지 못한 곡: 5도 이상 도약 {leap:.0%}, 음역 {rng}반음(대중가요 멜로디는 14%·17반음 안팎) — 반주 윗소리를 잡은 것으로 보여 멜로디 통계에서 뺌")
@@ -409,7 +464,7 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
