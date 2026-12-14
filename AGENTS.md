@@ -12,11 +12,11 @@ engine/playback.js       Web Audio: 샘플 가상악기(+신스 대체) · 드�
 engine/pop_stats.js      생성 데이터(corpora.kr·jp·cn·pd 통계) — tools/analyze_pop.py 산출물, 손으로 고치지 말 것
 engine/style_stats.js    사용자 샘플 카테고리 통계(styles.<카테고리>) — tools/analyze_samples.py 산출물, 손으로 고치지 말 것
 samples/                 사용자 샘플 음악(카테고리별 폴더) — 커밋하지 않는다(.gitignore)
-tools/                   analyze_pop.py · analyze_samples.py · build.py · test.js · test_ui.js · trim_soundfont.mjs
+tools/                   analyze_pop.py · analyze_samples.py · build_piano.py · build.py · test.js · test_ui.js · trim_soundfont.mjs
 vendor/spessasynth/      SpessaSynth 번들(spessasynth_lib + core, Apache-2.0) + 워클릿 — 사운드폰트 재생기
-sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) + 라이선스
+sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) · piano.sf3 + piano/*.mp3 (Salamander Grand Piano, tools/build_piano.py 산출물) + 라이선스
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
-                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html만(사운드폰트 없이 샘플·신스로 재생)
+                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3(사운드폰트 없이 샘플·신스로 재생)
 ```
 
 **설계 원칙 (깨면 안 됨):**

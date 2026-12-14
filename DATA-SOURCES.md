@@ -63,6 +63,13 @@ v0.27.1까지 쓰던 Weimar Jazz Database(ODbL 1.0) 파생 통계는 v1.0에서 
 - **SpessaSynth** (spessasynth_lib 4.4 · spessasynth_core 4.4, Apache-2.0) — `vendor/spessasynth/` (esbuild로 묶은 ESM + 워클릿, 라이선스 파일 포함).
 - **midi-js-soundfonts** (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0) — 사운드폰트를 받을 수 없을 때의 대체 샘플.
 
+## 피아노 (sounds/piano.sf3 · sounds/piano/)
+
+- **Salamander Grand Piano V3** (Alexander Holm, Yamaha C5) — https://github.com/sfzinstruments/SalamanderGrandPiano
+  - 라이선스: CC BY 3.0 (`sounds/LICENSE-Salamander-Grand-Piano.txt`) — 상업용 포함 자유, 출처 표기 필요. 앱 바닥글과 이 문서에 표기.
+  - `tools/build_piano.py`로 만든 사본: 단3도 간격 30개 음 × 세기 4단계(원본 16단계 중 6·10·13·16), 모노 44.1kHz, 음높이별 길이(8~2.2초)로 자르고 Ogg Vorbis로 압축한 SF3(4.0MB), 샘플 재생용 중간 세기 mp3 30개(0.7MB). 재조율(retuned) 센트값을 그대로 반영.
+  - 사운드폰트 재생에서는 GeneralUser GS의 0번 피아노 대신 쓰인다(뱅크 우선순위).
+
 ## 샘플 분석 도구 (tools/analyze_samples.py)
 
 - **basic-pitch** (Spotify, Apache-2.0) — 오디오 → 음표. ONNX 모델로 돌린다(`pip install basic-pitch --no-deps` + onnxruntime). 저장소에는 넣지 않는다.
