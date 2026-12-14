@@ -222,7 +222,8 @@ const SongSketch = (() => {
     /* 인트로: 기본 없음. "인트로 넣어·인트로 있게·인트로부터" 등이면 넣는다 */
     if (has('인트로') && !has('인트로 없', '인트로 빼', '인트로 생략', '바로 벌스')) o.intro = true;
     /* 코드: 기본 심플(머니코드). "다채로운 코드·재즈 코드·세련된 코드·텐션" 등이면 실측 진행 */
-    if (has('다채로운 코드', '다채로운 화성', '재즈 코드', '재지한 코드', '세련된 코드', '텐션', '복잡한 코드', '실측 진행')) o.harmony = 'stats';
+    if (has('다채로운 코드', '다채로운 화성', '재즈 코드', '재지한 코드', '복잡한 코드', '실측 진행')) o.harmony = 'stats';
+    if (has('심플한 코드', '쉬운 코드', '단순한 코드', '3화음')) o.harmony = 'simple';
     if (has('재즈', 'jazz', '반음계', '크로매틱', 'chromatic')) o.melody = 'stats';   /* 재즈풍이면 실측 분포 멜로디(경과음·반음 허용) */
     /* 참고 자료: 일본·중국을 말하면 그쪽 중심, 한국·케이팝이면 한국 중심(기본값) */
     if (has('일본', '제이팝', 'j-pop', 'jpop', 'j pop', '애니', 'anime', '시부야')) o.ref = 'jp';
@@ -381,12 +382,64 @@ const SongSketch = (() => {
     if (sev) { const b = simplifyChord(c, next, mode, prev, false); return b.deg === 4 && b.q === '7' ? b : { deg: b.deg, q: SIMPLE7[b.deg], bass: null }; }
     if (SIMPLE[c.deg]) return { deg: c.deg, q: SIMPLE[c.deg], bass: null };
     const have = PCS(c);
-    let best = null, bs = -1;
+    let best = null, bs = -Infinity;
     for (const [d, q] of Object.entries(SIMPLE)) {
       const pc = PCS({ deg: +d, q }), sc = pc.filter(x => have.includes(x)).length * 10 - Math.min(mod12(+d - c.deg), mod12(c.deg - +d)) + (pc[0] === have[0] ? 3 : 0);
       if (sc > bs) { bs = sc; best = { deg: +d, q, bass: null }; }
     }
     return best;
+  }
+  /* ── 컬러 코드(v1.12 기본, 규칙): 머니코드 계열 진행 + 코드 색(7·add9·sus) + 흐름 있는 장식(부속7·경과 dim·aug)만 ──
+     조 밖 코드는 다음 코드로 '끌려가는' 경우만 남기고(부속7 → 4도 위, dim → 반음 위·아래, aug → 으뜸화음, 빌린 iv·♭VI·♭VII → 흔한 해결), 나머지는 가까운 조 안 코드로 */
+  const FAM = { 0: ['M', 'M7', 'add9', '6', 'M9', 'sus2', 'sus4'], 5: ['M', 'M7', 'add9', '6', 'M9', 'sus2'], 7: ['M', '7', '9', 'sus4', '7sus4', '11', '13', 'add9'],
+    2: ['m', 'm7', 'm9', 'madd9', 'm11'], 4: ['m', 'm7', 'm9', 'm11'], 9: ['m', 'm7', 'm9', 'madd9', 'm11', 'm6'], 11: ['dim', 'm7b5'] };
+  const DOM = ['M', '7', '9', '13'], DIM = ['dim', 'dim7', 'm7b5'];
+  function chordOK(c, n, mode) {
+    const d = c.deg, q = c.q, to = n ? mod12(n.deg - d) : null;
+    if (FAM[d] && FAM[d].includes(q)) return true;                                   /* 조 안 화음 */
+    if (DOM.includes(q) && n && to === 5 && [0, 2, 4, 5, 7, 9].includes(n.deg)) return true;   /* 부속7(다음 코드의 V) */
+    if (DIM.includes(q) && n && (to === 1 || to === 11)) return true;               /* 경과 dim: 반음 위·아래로 */
+    if (q === 'aug' && n && ((d === 7 && n.deg === 0) || (d === 0 && [5, 9].includes(n.deg)) || to === 5)) return true;   /* V+ → I, I+ → IV·vi */
+    if (d === 5 && ['m', 'm7', 'm6'].includes(q) && n && [0, 7].includes(n.deg)) return true;   /* 빌린 iv → I·V */
+    if (d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI */
+    if (d === 8 && ['M', 'M7', 'add9'].includes(q) && n && [10, 7, 0].includes(n.deg)) return true;   /* ♭VI → ♭VII·V·I */
+    if (mode === 'minor' && d === 4 && ['M', '7', 'aug'].includes(q) && n && n.deg === 9) return true;   /* 단조 V(7) → i */
+    return false;
+  }
+  function fixChromatic(halves, mode) {
+    const out = halves.map(c => Object.assign({}, c));
+    for (let i = 0; i < out.length; i++) {
+      const c = out[i]; let j = i + 1; while (j < out.length && tokStr(out[j]) === tokStr(c)) j++;
+      const n = out[j] || out[0];
+      if (c.bass !== null && c.bass !== undefined && !(Q[c.q] || Q.M).map(x => mod12(x)).includes(mod12(c.bass)) && ![0, 2, 4, 5, 7, 9, 11].includes(mod12(c.deg + c.bass))) c.bass = null;
+      if (chordOK(c, n, mode)) continue;
+      const r7 = (Q[c.q] || Q.M).length >= 4, rep7 = simplifyChord(Object.assign({}, c, { q: c.q }), n, mode, out[i - 1], false);
+      const nc = { deg: rep7.deg, q: rep7.q === '7' ? '7' : (r7 ? SIMPLE7[rep7.deg] : SIMPLE[rep7.deg]), bass: null };
+      for (let k = i; k < j; k++) out[k] = nc;
+      i = j - 1;
+    }
+    return out;
+  }
+  const COLOR = {
+    plain: { 0: [['M', 4], ['M7', 3], ['add9', 2]], 2: [['m7', 5], ['m', 3]], 4: [['m7', 4], ['m', 4]], 5: [['M7', 4], ['M', 3], ['add9', 2]], 7: [['7', 3], ['M', 3], ['sus4', 1], ['7sus4', 1]], 9: [['m7', 5], ['m', 3]] },
+    jazzy: { 0: [['M7', 5], ['add9', 2], ['6', 1], ['M9', 1]], 2: [['m7', 6], ['m9', 2]], 4: [['m7', 6], ['m', 1]], 5: [['M7', 6], ['add9', 2], ['M9', 1]], 7: [['7', 3], ['9', 2], ['7sus4', 2], ['13', 1]], 9: [['m7', 5], ['m9', 2]] },
+    dark: { 0: [['M', 5], ['M7', 1]], 2: [['m', 4], ['m7', 2]], 4: [['m', 4], ['m7', 1]], 5: [['M', 5], ['M7', 1]], 7: [['M', 3], ['7', 3], ['sus4', 1]], 9: [['m', 5], ['m7', 2]] }
+  };
+  function colorize(r, halves, harm, mode) {
+    const pal = harm === 'jazzy' || harm === 'airy' ? COLOR.jazzy : harm === 'dark' || harm === 'rock' || harm === 'loop' ? COLOR.dark : COLOR.plain;
+    const pick = {};   /* 같은 섹션에서 같은 화음은 같은 색(반복이 흔들리지 않게) */
+    let out = halves.map(c => { if (SIMPLE[c.deg] !== c.q || c.bass) return c; const k = c.deg; if (!pick[k]) pick[k] = pickW(r, pal[k]); return { deg: c.deg, q: pick[k], bass: null }; });
+    /* 장식: 코드가 바뀌는 자리 앞 반마디(앞 코드가 1마디 이상일 때) */
+    for (let i = 2; i < out.length; i++) {
+      const a = out[i - 1], b = out[i];
+      if (tokStr(a) === tokStr(b) || tokStr(out[i - 2]) !== tokStr(a) || (i < out.length - 1 && i % 2)) continue;
+      const u = r();
+      if ([2, 4, 5, 9].includes(b.deg) && u < 0.14) out[i - 1] = { deg: mod12(b.deg + 7), q: '7', bass: null };            /* 부속7: A7→Dm, E7→Am, C7→F … */
+      else if (mod12(b.deg - a.deg) === 2 && u < 0.24) out[i - 1] = { deg: mod12(a.deg + 1), q: 'dim', bass: null };         /* 경과 dim: C–C#dim–Dm, F–F#dim–G … */
+      else if (a.deg === 7 && b.deg === 0 && u < 0.22) out[i - 1] = { deg: 7, q: 'aug', bass: null };                        /* V+ → I */
+    }
+    if (mode === 'minor') out = out.map((c, i) => c.deg === 4 && out[i + 1] && out[i + 1].deg === 9 && c.q === 'm' && r() < 0.5 ? { deg: 4, q: '7', bass: null } : c);   /* 단조: v → V7 → i */
+    return out;
   }
   function transformProg(r, toks, harm) {
     let t = toks.map(parseTok);
@@ -500,9 +553,11 @@ const SongSketch = (() => {
       toks = applyCadences(r, toks, need[L], role, opt.mode, simple);
       byL[L] = srcL[L] === 'style' ? toks.map(parseTok) : transformProg(r, toks, G.harm);   /* 샘플 코드 색(7화음 등)은 그대로 */
       if (opt.dreamy) byL[L] = byL[L].map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : (c.q === 'm' && c.deg === 9 && r() < 0.35 ? Object.assign({}, c, { q: 'm7' }) : c));
-      if (simple) byL[L] = byL[L].map((c, i, a) => simplifyChord(c, a[i + 1], opt.mode, a[i - 1], opt.harmony === 'simple7'));
+      if (opt.harmony === 'simple' || opt.harmony === 'simple7') byL[L] = byL[L].map((c, i, a) => simplifyChord(c, a[i + 1], opt.mode, a[i - 1], opt.harmony === 'simple7'));
+      else if (opt.harmony === 'color') byL[L] = fixChromatic(colorize(r, srcL[L] === 'style' ? byL[L] : toks.map(parseTok), G.harm, opt.mode), opt.mode);
+      else byL[L] = fixChromatic(byL[L], opt.mode);   /* 다채롭게(실측 진행)도 흐름 없는 조 밖 코드는 정리 */
     }
-    const simpleH = opt.harmony !== 'stats', sev = opt.harmony === 'simple7';
+    const simpleH = opt.harmony === 'simple' || opt.harmony === 'simple7', sev = opt.harmony === 'simple7' || (opt.harmony === 'color' && (G.harm === 'jazzy' || G.harm === 'airy'));
     const tonicTok = opt.mode === 'minor' ? { deg: 9, q: sev || (!simpleH && (G.harm === 'airy' || G.harm === 'drone')) ? 'm7' : 'm', bass: null } : { deg: 0, q: sev ? 'M7' : simpleH ? 'M' : G.harm === 'jazzy' ? 'M7' : (G.harm === 'airy' || G.harm === 'drone' ? 'add9' : 'M'), bass: null };
     const chorusL = melodic.find(L => roleOf[L] === 'chorus') || melodic[0];
     const verseL = melodic.find(L => roleOf[L] === 'verse') || melodic[0];
@@ -947,7 +1002,8 @@ const SongSketch = (() => {
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
     const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
     /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
-    const hm = ['stats', 'simple', 'simple7'].includes(opts.harmony) ? opts.harmony : (['stats', 'simple', 'simple7'].includes(G.harmony) ? G.harmony : 'simple');
+    const HM = ['color', 'stats', 'simple', 'simple7'];
+    const hm = HM.includes(opts.harmony) ? opts.harmony : (HM.includes(G.harmony) ? G.harmony : 'color');
     const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
@@ -955,7 +1011,15 @@ const SongSketch = (() => {
     let kc = opts.keyChange === true || (opts.keyChange !== false && r() < G.keyChange);
     if (chorusIdx.length < 2 || opts.length === 'short') kc = false;
     let shiftUp = 0;
-    if (kc) { shiftUp = r() < 0.6 ? 2 : 1; let i = chorusIdx[chorusIdx.length - 1]; while (i > 0 && form.secs[i - 1].role === 'chorus') i--; for (let j = i; j < form.secs.length; j++) form.secs[j].shift = shiftUp; }
+    if (kc) { shiftUp = r() < 0.6 ? 2 : 1; let i = chorusIdx[chorusIdx.length - 1]; while (i > 0 && form.secs[i - 1].role === 'chorus') i--; for (let j = i; j < form.secs.length; j++) form.secs[j].shift = shiftUp;
+      /* 전조 직전 반마디에 새 조의 V7(규칙) — 갑자기 올라가는 느낌 대신 끌려 올라가게 */
+      const t0 = form.secs[i].b0 * 16 - 8, k = H.chords.findIndex(c => c.t <= t0 && c.t + c.d > t0);
+      const tgt = H.chords.find(c => c.t >= t0 + 8);   /* 새 후렴 첫 코드의 V7 — 옛 조 기준 근음 = 첫 코드 근음 + 전조 폭 + 7 */
+      if (k >= 0 && tgt) { const c = H.chords[k], piv = { deg: mod12(tgt.c.deg + shiftUp + 7), q: '7', bass: null };
+        if (c.t < t0) { H.chords.splice(k + 1, 0, { t: t0, d: c.t + c.d - t0, c: piv, sec: c.sec }); c.d = t0 - c.t; } else c.c = piv;
+        /* V7 앞 코드가 원래 다음 코드로 가던 장식(부속7 등)이었으면 조 안 코드로 */
+        const pi = H.chords.findIndex(c2 => c2.c === piv), pv = H.chords[pi - 1];
+        if (pv && !chordOK(pv.c, piv, mode)) pv.c = simplifyChord(pv.c, piv, mode, null, false); } }
     /* 음역: 실측 곡 음역 중앙값 17반음, 후렴은 벌스보다 +3 */
     const C0 = G.center + mod12(keyRef - G.center + 12) - (mod12(keyRef - G.center + 12) > 6 ? 12 : 0);
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
