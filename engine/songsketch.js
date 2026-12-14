@@ -102,9 +102,9 @@ const SongSketch = (() => {
     dance:   { group: 'pop', ex: '신나는 댄스 팝, 운동할 때', name: '댄스 팝 · 운동', tempo: [118, 128], minor: 0.6, harm: 'loop', rhyT: 'fast', drums: 'dance', bass: 'offbeat', comp: 'saw', pad: 'saw', lead: 'saw', keyChange: 0.15, sparse: 0, center: 70 },
     newage:  { group: 'mood', ex: '잔잔한 뉴에이지 피아노, 새벽 감성', name: '뉴에이지 피아노', tempo: [66, 84], minor: 0.45, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: null, lead: 'piano', keyChange: 0.1, sparse: 0.2, center: 72, counter: 'piano' },
     rock:    { group: 'pop', ex: '몽환적인 미디엄 록, 후렴에서 터지는 기타, 풀버전', name: '미디엄 록', tempo: [92, 128], minor: 0.4, harm: 'rock', rhyT: 'mid', drums: 'rock', bass: 'rock', comp: 'gtr', pad: 'odgtr', lead: 'egtr', keyChange: 0.35, sparse: 0, center: 69 },
-    rpg:     { group: 'game', ex: '아련하고 밝은 판타지 게임 OST, 마을 테마, 풀버전', name: '게임 · 마을·감성', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'violin', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
+    rpg:     { group: 'game', ex: '아련하고 밝은 판타지 게임 OST, 마을 테마, 풀버전', name: '게임 · 마을·감성', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'flute', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
     /* ── v1.8 콘텐츠 카테고리(규칙): 형식·코드·멜로디 통계는 참고 자료 + (있으면) 카테고리 샘플 통계, 편곡·악기·템포는 규칙 ── */
-    battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'violin', inst: { melody: 'violin', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
+    battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'piano', inst: { melody: 'piano', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
     boss:     { group: 'game', ex: '웅장하고 어두운 보스전 BGM', name: '게임 · 보스전', tempo: [150, 176], minor: 1, harm: 'dark', rhyT: 'fast', drums: 'epic', bass: 'octave', comp: 'ostinato', pad: 'choirPad', lead: 'brass', inst: { melody: 'brass', keys: 'strings', pad: 'choir', bass: 'fbass' }, keyChange: 0.1, sparse: 0, center: 66, form: 'loop', reverb: .24 },
     dungeon:  { group: 'game', ex: '어둡고 신비로운 던전 BGM', name: '게임 · 던전·미스터리', tempo: [68, 88], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'pulse', bass: 'drone', comp: 'pizz', pad: 'slowPad', lead: 'celesta', inst: { melody: 'celesta', keys: 'pizz', pad: 'strings', bass: 'strings' }, keyChange: 0, sparse: 0.35, center: 72, form: 'loop', reverb: .45 },
     casual:   { group: 'game', ex: '귀엽고 통통 튀는 퍼즐 게임 BGM', name: '게임 · 퍼즐·캐주얼', tempo: [112, 132], minor: 0.15, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'mallet', pad: null, lead: 'glock', inst: { melody: 'glock', keys: 'marimba', bass: 'pizz' }, keyChange: 0.1, sparse: 0, center: 76, form: 'loop', reverb: .16 },
@@ -132,17 +132,17 @@ const SongSketch = (() => {
   const MELODIC = new Set(['verse', 'pre', 'chorus', 'post', 'bridge']);
 
   /* ── 멜로디 악기: 장르 기본값을 문장·옵션으로 바꿀 수 있다 ── */
-  const LEADS = {
+  const LEADS = {   /* 앱 '멜로디 악기' 목록 순서 — 피아노·EP·플루트가 먼저 */
+    piano: { name: '피아노', gm: 0, alias: ['피아노', 'piano'], weak: true },
+    epiano: { name: '일렉 피아노(EP)', gm: 4, alias: ['일렉피아노', '일렉 피아노', '일렉트릭 피아노', 'electric piano', '로즈', 'rhodes', '워리처', 'wurli', /(^|[^a-z])e\.?p(?![a-z])/] },
+    flute: { name: '플루트', gm: 73, alias: ['플루트', '플룻', 'flute'] },
+    celesta: { name: '첼레스타·오르골', gm: 8, alias: ['첼레스타', 'celesta', '오르골', 'music box', '뮤직박스'] },
+    vibes: { name: '비브라폰', gm: 11, alias: ['비브라폰', 'vibraphone', 'vibes'] },
+    bell: { name: '벨', gm: 14, alias: ['종소리', 'bell', '벨'], weakAlias: ['벨'] },
+    guitar: { name: '나일론 기타', gm: 24, alias: ['통기타', '어쿠스틱 기타', '나일론 기타', 'guitar', '기타'], weakAlias: ['기타'] },
+    sax: { name: '알토 색소폰', gm: 65, alias: ['색소폰', 'saxophone', 'sax', '색소'] },
     violin: { name: '바이올린', gm: 40, alias: ['바이올린', 'violin'] },
     egtr: { name: '일렉 기타', gm: 29, alias: ['일렉 기타', '일렉기타', 'electric guitar', '기타 솔로', '리드 기타', '디스토션'] },
-    epiano: { name: '일렉 피아노(EP)', gm: 4, alias: ['일렉피아노', '일렉 피아노', '일렉트릭 피아노', 'electric piano', '로즈', 'rhodes', '워리처', 'wurli', /(^|[^a-z])e\.?p(?![a-z])/] },
-    piano: { name: '피아노', gm: 0, alias: ['피아노', 'piano'], weak: true },
-    flute: { name: '플루트', gm: 73, alias: ['플루트', '플룻', 'flute'] },
-    guitar: { name: '나일론 기타', gm: 24, alias: ['통기타', '어쿠스틱 기타', '나일론 기타', 'guitar', '기타'], weakAlias: ['기타'] },
-    celesta: { name: '첼레스타·오르골', gm: 8, alias: ['첼레스타', 'celesta', '오르골', 'music box', '뮤직박스'] },
-    bell: { name: '벨', gm: 14, alias: ['종소리', 'bell', '벨'], weakAlias: ['벨'] },
-    vibes: { name: '비브라폰', gm: 11, alias: ['비브라폰', 'vibraphone', 'vibes'] },
-    sax: { name: '알토 색소폰', gm: 65, alias: ['색소폰', 'saxophone', 'sax', '색소'] },
     square: { name: '스퀘어 리드(칩튠)', gm: 80, alias: ['스퀘어', 'square', '칩튠', 'chiptune', '8비트', '8bit'] },
     saw: { name: '신스 리드', gm: 81, alias: ['신스 리드', '신스리드', 'synth lead', '신디 리드', '신스 멜로디'] }
   };

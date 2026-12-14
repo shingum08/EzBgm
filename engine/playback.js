@@ -41,7 +41,7 @@ const Playback = (() => {
     dance:   { melody: ['sawlead', 'saw'], keys: ['squarelead', 'keysPluck'], pad: ['strings', 'sawpad'], bass: ['synthbass', 'bass'] },
     newage:  { melody: ['piano', 'piano'], counter: ['piano', 'piano'], keys: ['piano', 'piano'], pad: ['warmpad', 'pad'], bass: ['piano', 'bass'] },
     rock:    { melody: ['odgtr', 'saw'], keys: ['cleangtr', 'pluck'], pad: ['odgtr', 'saw'], bass: ['pickbass', 'bass'] },
-    rpg:     { melody: ['violin', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
+    rpg:     { melody: ['flute', 'flute'], keys: ['piano', 'piano'], pad: ['strings', 'strings'], bass: ['ebass', 'bass'] },
     ambient: { melody: ['celesta', 'bell'], counter: ['vibes', 'bell'], keys: ['warmpad', 'pad'], pad: ['warmpad', 'pad'], bass: ['warmpad', 'drone'] }
   };
   /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
