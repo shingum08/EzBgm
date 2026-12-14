@@ -212,7 +212,8 @@ const SongSketch = (() => {
     if (has('밝은', '밝게', '행복', '희망', 'happy', 'bright', '장조', 'major', '설레', '따뜻')) o.mode = 'major';
     const bpm = t.match(/(\d{2,3})\s*(bpm|비피엠)/); if (bpm) o.tempo = clamp(+bpm[1], 50, 180);
     else if (has('느린', '느리게', 'slow')) o.tempoBias = -1; else if (has('빠른', '빠르게', 'fast')) o.tempoBias = 1;
-    if (has('짧', 'short', '루프', 'loop', 'bgm', '게임', 'game', '레퍼런스')) o.length = 'short';
+    /* 길이: 직접 말할 때만 짧게(v1.10.1 — 예전엔 '루프·BGM·게임'만 있어도 짧게 만들어 1절로 끝나는 곡이 많았다) */
+    if (has('짧', 'short', '1절', '한 절', '30초', '1분')) o.length = 'short';
     if (has('풀버전', '완곡', 'full', '전체')) o.length = 'full';
     if (has('전조', 'key change', '키 체인지', '키체인지')) o.keyChange = true;
     { const ld = findLead(t); if (ld) o.lead = ld; }
@@ -273,6 +274,19 @@ const SongSketch = (() => {
       let tot = 0, cut = secs.length;
       for (let i = 0; i < secs.length; i++) { tot += secs[i].n; if (tot > 96 && secs[i].role === 'chorus' && (i + 1 >= secs.length || secs[i + 1].role !== 'chorus')) { cut = i + 1; break; } }
       secs = secs.slice(0, cut);
+      /* 전체 길이는 2절 이상(규칙): 후렴 묶음이 하나뿐이면 첫 벌스(+프리코러스)~후렴 묶음을 한 번 더 */
+      const groups = secs.filter((s, i) => s.role === 'chorus' && (i === 0 || secs[i - 1].role !== 'chorus')).length;
+      if (groups < 2) {
+        const v = Math.max(0, secs.findIndex(s => s.role === 'verse')), c = secs.findIndex(s => s.role === 'chorus');
+        if (c >= 0) { let e = c; while (e + 1 < secs.length && secs[e + 1].role === 'chorus') e++;
+          const again = secs.slice(Math.min(v, c), e + 1).map(s => Object.assign({}, s));
+          const tail = secs[secs.length - 1].role === 'outro' ? [secs.pop()] : [];
+          secs = secs.concat(again, tail); }
+      }
+      /* 너무 긴 곡(104마디 넘게) 줄이기: 연달아 나오는 같은 역할(후렴 빼고)은 하나로 → 그래도 길면 간주 빼기 */
+      const total = () => secs.reduce((a, s) => a + s.n, 0);
+      if (total() > 104) secs = secs.filter((s, i) => i === 0 || s.role === 'chorus' || s.role !== secs[i - 1].role);
+      if (total() > 104) secs = secs.filter((s, i) => s.role !== 'inst' || i === secs.length - 1);
       if (secs[secs.length - 1].role !== 'outro') secs.push({ L: 'o', n: 4, role: 'outro' });
       else secs[secs.length - 1].n = Math.min(8, secs[secs.length - 1].n);
     }
@@ -928,7 +942,7 @@ const SongSketch = (() => {
     const keyRef = mode === 'minor' ? mod12(tonic + 3) : tonic;   /* 통계는 나란한조 장조 기준 */
     let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
-    const form = planForm(r, { length: opts.length || (G.form === 'loop' ? 'short' : 'full'), form: G.form, intro: !!opts.intro });   /* 게임·영상 루프 카테고리는 기본 짧게 */
+    const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
     const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: opts.harmony === 'stats' ? 'stats' : 'simple' };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */

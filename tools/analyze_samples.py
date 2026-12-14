@@ -354,6 +354,9 @@ def mel_check(s):
     return leap <= 0.3 and rng <= 24, leap, rng
 
 def form_check(s):
+    """형식 통계를 믿을 수 있나: 오디오 섹션 구분은 4마디 블록 단위 대략값(POP909 일치율 53~63%)이라
+    섹션 길이·형식 템플릿이 4마디로 쏠린다 → 오디오는 형식 통계에 쓰지 않는다(MIDI·악보만)"""
+    if s.get('mel_src') == 'audio': return False
     roles = {x['role'] for x in s['secs']}
     return 'verse' in roles and 'chorus' in roles
 
