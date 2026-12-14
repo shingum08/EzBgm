@@ -404,6 +404,7 @@ const SongSketch = (() => {
     if (d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI */
     if (d === 8 && ['M', 'M7', 'add9'].includes(q) && n && [10, 7, 0].includes(n.deg)) return true;   /* ♭VI → ♭VII·V·I */
     if (mode === 'minor' && d === 4 && ['M', '7', 'aug'].includes(q) && n && n.deg === 9) return true;   /* 단조 V(7) → i */
+    if (mode === 'minor' && d === 10 && ['M', 'M7'].includes(q) && n && n.deg === 9) return true;   /* 단조 ♭II(나폴리·프리지아) → i — 보스·던전 샘플에 흔하다 */
     return false;
   }
   function fixChromatic(halves, mode) {
@@ -538,8 +539,13 @@ const SongSketch = (() => {
       let toks = null;
       /* 샘플이 적어(진행 목록 없음) 코드 이동 통계만 있는 샘플 카테고리: 샘플 비중만큼 그 샘플의 코드 이동으로 진행을 만든다 */
       const sty = opt.style && STY()[opt.style.id], simple = opt.harmony !== 'stats';
-      if (sty && sty.chord_bigram && sty.chord_bigram.length && !Object.keys(sty.section_progressions || {}).length && r() < opt.style.w) {
-        toks = markovProg(r, nHalf, opt.mode, sty, styleLens(sty)); srcL[L] = 'style';
+      /* 샘플 카테고리: 샘플 비중만큼 샘플에서 — 2곡 이상 공통 진행이 이 역할(조성)에 있으면 그 진행, 없으면 샘플 코드 이동(마르코프) */
+      if (sty && r() < opt.style.w) {
+        const okP = p => { const tk = p.split(' '); return opt.mode === 'minor' ? tk.includes('9:m') || tk.includes('9:m7') : tk.some(x => x.startsWith('0:')); };
+        const SP = sty.section_progressions || {};
+        const pool = ((SP[role] || []).concat(role === 'chorus' || role === 'verse' ? [] : (SP.verse || []))).filter(([p]) => okP(p));
+        if (pool.length && r() < 0.5) { const p1 = pickW(r, pool).split(' '); toks = []; while (toks.length < nHalf) toks.push(...p1); toks = toks.slice(0, nHalf); srcL[L] = 'style'; }
+        else if (sty.chord_bigram && sty.chord_bigram.length >= 4) { toks = markovProg(r, nHalf, opt.mode, sty, styleLens(sty)); srcL[L] = 'style'; }
       }
       /* 심플 코드: 샘플 카테고리가 아니면 머니코드 계열 루프만 */
       if (!toks && simple) { toks = simpleHalves(r, pickW(r, simpleLoops(st, role, opt.mode)), nHalf); srcL[L] = 'simple'; }
@@ -957,7 +963,8 @@ const SongSketch = (() => {
     const meta = St.meta || {}, q = St.tempo && St.tempo.q;
     const w = typeof meta.weight === 'number' ? Math.max(0, Math.min(1, meta.weight)) : (St.n_songs >= 5 ? 0.7 : 0.5);
     let tempo = null;
-    if (q && q[0] && q[2]) { tempo = [Math.round(q[0]), Math.round(q[2])]; if (tempo[1] - tempo[0] < 8) { const m = (tempo[0] + tempo[1]) / 2; tempo = [Math.round(m - 4), Math.round(m + 4)]; } }
+    /* style.json "tempo": "category" — 템포는 카테고리 범위 그대로(오케스트라·합창처럼 템포를 반·두 배로 잡기 쉬운 오디오 샘플) */
+    if (q && q[0] && q[2] && meta.tempo !== 'category') { tempo = [Math.round(q[0]), Math.round(q[2])]; if (tempo[1] - tempo[0] < 8) { const m = (tempo[0] + tempo[1]) / 2; tempo = [Math.round(m - 4), Math.round(m + 4)]; } }
     return { n: St.n_songs, weight: w, tempo, minor: St.tempo ? St.tempo.minor_share : undefined, meta };
   }
   /* 기존 카테고리가 아닌 샘플 폴더는 base 카테고리의 편곡을 빌려 새 카테고리로 등록 */

@@ -252,6 +252,49 @@ def analyze_song(path, tempo_hint=None):
     mel = [{'t': m['t'], 'd': m['d'], 'p': m['p'] - ref} for m in mel_raw if m['t'] >= 0]
     return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline' if chroma is None else 'audio'), 'vel': mel_raw}
 
+# ═══════════ 곡 분석 캐시 (같은 파일은 다시 분석하지 않는다) ═══════════
+ANALYZER_VER = 3
+def file_key(path, hint):
+    import hashlib
+    h = hashlib.sha1(); size = os.path.getsize(path); h.update(str(size).encode())
+    with open(path, 'rb') as f:
+        h.update(f.read(1 << 21))
+        if size > 1 << 22: f.seek(-(1 << 20), 2); h.update(f.read())
+    return f'{h.hexdigest()}_{hint or 0}_v{ANALYZER_VER}'
+
+def analyze_cached(path, hint=None, cache_dir=None):
+    cache_dir = cache_dir or os.environ.get('SS_CACHE')
+    if cache_dir:
+        os.makedirs(cache_dir, exist_ok=True)
+        cp = os.path.join(cache_dir, file_key(path, hint) + '.json')
+        if os.path.exists(cp): return json.load(open(cp))
+    s = analyze_song(path, hint)
+    s.pop('vel', None)
+    if cache_dir: json.dump(s, open(cp, 'w'))
+    return s
+
+def _job(args):
+    path, hint, cache_dir = args
+    try: return analyze_cached(path, hint, cache_dir), None
+    except Exception as e: return None, str(e)
+
+# ═══════════ 오디오 추출 잡음 정리 (캐시 뒤에 적용 — 다시 분석하지 않아도 된다) ═══════════
+def tidy_audio(s):
+    """① 같은 근음이 이어지면 한 코드로(장·단, 3화음·7화음만 오락가락하는 크로마 인식 흔들림 — 더 오래 울린 성질을 따른다)
+    ② 멜로디에서 쉼 없이(1칸 이내) 이어지는 같은 음은 한 음으로(길게 끄는 현악·합창 음을 여러 번 친 것으로 잡은 것)"""
+    if s.get('mel_src') != 'audio': return s
+    ch = []
+    for c in s['ch']:
+        if ch and ch[-1]['c']['deg'] == c['c']['deg']:
+            if c['d'] > ch[-1]['d']: ch[-1]['c'] = c['c']
+            ch[-1]['d'] = c['t'] + c['d'] - ch[-1]['t']
+        else: ch.append(dict(c))
+    mel = []
+    for m in s['mel']:
+        if mel and mel[-1]['p'] == m['p'] and m['t'] - (mel[-1]['t'] + mel[-1]['d']) <= 1: mel[-1]['d'] = m['t'] + m['d'] - mel[-1]['t']
+        else: mel.append(dict(m))
+    return dict(s, ch=ch, mel=mel)
+
 # ═══════════ 섹션 나누기 ═══════════
 def segment(song, thr=0.35, CW=0.35, band=2.0):
     """4마디 블록 → 비슷한 블록끼리 같은 글자(코드 근음 + 멜로디 음이름 격자) → 멜로디 적은 앞·뒤는 인트로·아웃트로
@@ -446,6 +489,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('root'); ap.add_argument('--only'); ap.add_argument('--report', default=os.path.join(HERE, '..', 'docs', 'STYLES.md'))
     ap.add_argument('--keep', action='store_true', help='이번에 분석하지 않은 기존 카테고리 통계를 남긴다')
+    ap.add_argument('--jobs', type=int, default=2, help='동시에 분석할 곡 수(코어 수)')
     ap.add_argument('--out-dir', help='시험용: 저장소 대신 이 폴더에 style_stats.json·style_stats.js를 쓴다')
     a = ap.parse_args()
     global OUT, OUT_JS
@@ -459,11 +503,15 @@ def main():
         if not os.path.isdir(d) or (only and cid not in only): continue
         meta = json.load(open(os.path.join(d, 'style.json'), encoding='utf-8')) if os.path.exists(os.path.join(d, 'style.json')) else {}
         songs, fails = [], []
-        for fn in sorted(os.listdir(d)):
-            if not fn.lower().endswith(MIDI_EXT + SCORE_EXT + AUDIO_EXT): continue
+        files = [fn for fn in sorted(os.listdir(d)) if fn.lower().endswith(MIDI_EXT + SCORE_EXT + AUDIO_EXT)]
+        hints = [(meta.get('tempo_hint') or {}).get(fn) if isinstance(meta.get('tempo_hint'), dict) else meta.get('tempo_hint') for fn in files]
+        cache = os.path.join(a.root, '.cache')
+        import multiprocessing as mp
+        with mp.Pool(max(1, a.jobs)) as pool: res = pool.map(_job, [(os.path.join(d, fn), h, cache) for fn, h in zip(files, hints)])
+        for fn, (s, err) in zip(files, res):
             try:
-                th = meta.get('tempo_hint'); th = th.get(fn) if isinstance(th, dict) else th
-                s = analyze_song(os.path.join(d, fn), th)
+                if err: raise ValueError(err)
+                s = tidy_audio(s)
                 if s['bars'] < 4 or len(s['mel']) < 8 or len(s['ch']) < 2: raise ValueError('너무 짧거나 멜로디·코드를 찾지 못함')
                 s['secs'] = segment(s); s['id'] = fn
                 songs.append(s)
@@ -474,7 +522,7 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
