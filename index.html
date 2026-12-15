@@ -124,6 +124,13 @@ button,select,input,textarea{font:inherit;color:inherit}
 .sec b{font-weight:600;font-size:14px;padding:6px 10px;border-radius:8px;text-align:center}
 .bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px}
 .bar{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:14px;font-family:"Space Grotesk","Noto Sans KR",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sec b{cursor:pointer;user-select:none}.bar{cursor:pointer}
+.sec.sel b{outline:2px solid var(--ink);outline-offset:2px}.sec.sel .bar{border-color:var(--ink)}
+.sec.dim{opacity:.55}
+.secbar{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;display:grid;gap:8px}
+.secbar .info{font-size:14px}.secbar .info b{font-weight:600}.secbar .info small{color:var(--mute);display:block;margin-top:2px}
+.secbar .row{display:flex;flex-wrap:wrap;gap:6px}
+.secbar .hint{font-size:13px;color:var(--mute)}
 .bar small{color:var(--mute);font-size:11px;display:block;font-family:Inter,sans-serif}
 .diag table{width:100%;border-collapse:collapse;font-size:14px}
 .diag th,.diag td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -134,7 +141,17 @@ button,select,input,textarea{font:inherit;color:inherit}
 @media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.sec b{justify-self:start}}
 </style>
 <section class="band sheet" style="padding-top:8px"><div class="wrap">
-  <div><h2>코드 차트</h2><div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div></div>
+  <div><h2>코드 차트</h2>
+    <div class="secbar" id="secBar"><div class="hint" id="secHint">섹션 이름이나 마디를 누르면 그 섹션만 다시 만들거나, 그것만 남기고 나머지를 다시 만들 수 있어요. 마음에 드는 섹션은 고정해 두세요.</div>
+      <div class="info" id="secInfo" hidden></div>
+      <div class="row" id="secActs" hidden>
+        <button class="btn" id="secRe" title="이 섹션(같은 이름의 반복 포함)의 코드와 멜로디를 새로">이 섹션 다시</button>
+        <button class="btn" id="secMel" title="코드는 두고 이 섹션 멜로디만 새로">멜로디만 다시</button>
+        <button class="btn" id="secKeep" title="이 섹션과 고정한 섹션은 두고 나머지를 새로">이 섹션만 남기고 다시</button>
+        <button class="btn" id="secLock" aria-pressed="false" title="고정하면 위쪽 ‘코드부터 다시’·‘멜로디만 다시’를 눌러도 그대로">고정</button>
+        <button class="btn" id="secOff">선택 해제</button>
+      </div></div>
+    <div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div></div>
   <div class="diag"><h2>실제 대중가요와 비교</h2>
     <table><thead><tr><th>지표</th><th>이 곡</th><th id="refHead">참고 실측</th></tr></thead><tbody id="diag"><tr><td colspan="3" class="empty">—</td></tr></tbody></table>
     <p id="refNote">한국·일본·중국 대중가요 자료에서 뽑은 분포를 참고 비중대로 섞어 만들고, 같은 정의로 다시 잰 값입니다. 앱에는 통계만 들어 있고 원곡 음표·코드열은 없습니다.</p>
@@ -842,12 +859,14 @@ const SongSketch = (() => {
     }
     return out;
   }
-  function planHarmony(r, form, opt, G) {
+  function planHarmony(r0, form, opt, G) {
     const st = S(), byL = {}, srcL = {};
     const need = {}, roleOf = {};
     for (const s of form.secs) { need[s.L] = Math.max(need[s.L] || 0, s.n); if (!roleOf[s.L]) roleOf[s.L] = s.role; }
     const melodic = Object.keys(need).filter(L => MELODIC.has(roleOf[L]));
     for (const L of melodic) {
+      /* 섹션 종류마다 따로 뽑은 난수(v1.17): 한 섹션만 다시 만들어도 다른 섹션 코드는 그대로 */
+      const r = opt.rngH ? opt.rngH(L) : r0;
       const nHalf = need[L] * 2, role = roleOf[L];
       const loops = progPool(st.section_loops, role, opt.mode), progs = progPool(st.section_progressions, role, opt.mode);
       let toks = null;
@@ -856,7 +875,7 @@ const SongSketch = (() => {
       if (opt.harmony === 'color') {
         if (opt.mixL === undefined) {
           const cand = melodic.filter(x => roleOf[x] === 'chorus' || roleOf[x] === 'bridge');
-          opt.mixL = cand.length && r() < (G.group === 'game' || G.group === 'mood' ? 0.3 : 0.12) ? cand[Math.floor(r() * cand.length)] : null;
+          opt.mixL = cand.length && r0() < (G.group === 'game' || G.group === 'mood' ? 0.3 : 0.12) ? cand[Math.floor(r0() * cand.length)] : null;
         }
         const allow = opt.mixL === L;
         /* v1.15 기본: 샘플 카테고리는 샘플 비중만큼 샘플 마디 프레이즈를 통째로, 나머지는 교회 화성 규칙(샘플 코드 이동으로 가중) */
@@ -938,7 +957,7 @@ const SongSketch = (() => {
       strict,
       /* 코드톤 모드: 코드톤끼리는 3~5반음 간격이 많아 실측 음정 분포(2도 위주)를 그대로 쓰면 같은 음 반복이 40%를 넘는다.
          음정 가중 지수를 낮추고 같은 음 가중을 줄여 실측 같은 음 반복(약 23%)에 맞춘다(규칙, tools/test.js로 측정) */
-      semiBoost: strict ? 1 : melCal(st, 'semi'), repW: strict ? 0.25 : melCal(st, 'rep'), ivExp: strict ? 0.6 : 0.85,
+      semiBoost: strict ? 1 : melCal(st, 'semi'), repW: strict ? 0.28 : melCal(st, 'rep'), ivExp: strict ? 0.6 : 0.85,
       ctOn: melCal(st, 'ctOn'), ctOff: melCal(st, 'ctOff'),
       ivW: statW(st.interval), degS: statW(st.degree_strong), degW: statW(st.degree_weak), fin: statW(st.phrase_final_degree),
       first: Object.entries(st.phrase_first_onset16).map(([k, v]) => [+k, v]),
@@ -1066,11 +1085,13 @@ const SongSketch = (() => {
     return best.v;
   }
   const bassOf = (c, keyRef) => { const pc = mod12((c.bass !== null && c.bass !== undefined ? c.deg + c.bass : c.deg) + keyRef); return 36 + mod12(pc - 36 + 0) + (mod12(pc) < 4 ? 12 : 0); };
-  function arrange(r, song, G) {
+  function arrange(rf, song, G) {
     const T = { melody: [], keys: [], bass: [], pad: [], drums: [] };
+    let r = null, curSec = null;   /* 섹션마다 따로 뽑은 난수(한 섹션을 바꿔도 다른 섹션 반주 무늬는 그대로) */
     const keyRefAt = t => song.keyRef + (song.secs.find(s => t >= s.b0 * 16 && t < (s.b0 + s.n) * 16) || {}).shift || 0;
     let prevV = null;
     for (const ch of song.chords) {
+      if (ch.sec !== curSec) { curSec = ch.sec; r = rf(curSec); }
       const s = ch.sec, e = s.energy, kr = song.keyRef + (s.shift || 0);
       const v = voiceChord(ch.c, kr, prevV, G.comp === 'lhArp' ? 58 : 62); prevV = v;
       const bass = bassOf(ch.c, kr);
@@ -1258,8 +1279,9 @@ const SongSketch = (() => {
   /* ── 드럼 없는 장르의 받침 성부(규칙): 멜로디를 더 풍성하게.
      ① 화음 성부: 4칸(4분음표) 이상인 멜로디 음 아래에 3~9반음 아래의 코드톤(3도·6도 우선)을 함께 낸다.
      ② 응답 악구: 선율 구간에서 멜로디가 6칸 이상 쉬는 자리에 코드톤 3~4음 8분음표 분산화음(오르거나 내리거나)을 넣는다. */
-  function makeCounter(r, song, melody) {
+  function makeCounter(rf, song, melody) {
     const out = [], chords = song.chords;
+    const RS = {}, rs = si => (RS[si] = RS[si] || rf(si));   /* 섹션마다 따로 뽑은 난수 */
     const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
     const pcsAt = t => { const ch = at(t); return melodyTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
     const melodicAt = t => { const s = song.secs.find(x => t >= x.b0 * 16 && t < (x.b0 + x.n) * 16); return s && MELODIC.has(s.role) ? s : null; };
@@ -1267,7 +1289,7 @@ const SongSketch = (() => {
       if (m.d < 4 || !melodicAt(m.t)) continue;
       const ct = pcsAt(m.t); let best = null;
       for (const iv of [3, 4, 8, 9, 5, 7]) if (ct.includes(mod12(m.p - iv))) { best = m.p - iv; break; }
-      if (best !== null && r() < 0.85) {
+      if (best !== null && rs(m.sec)() < 0.85) {
         const nx = chords.find(c => c.t > m.t && c.t < m.t + m.d);   /* 다음 코드와 부딪히면 코드가 바뀌는 지점에서 자른다 */
         const d = nx && !melodyTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
         out.push({ t: m.t, d, p: best, v: (m.v || 0.7) * 0.7 });
@@ -1275,6 +1297,7 @@ const SongSketch = (() => {
     }
     for (let i = 0; i < melody.length - 1; i++) {
       const a = melody[i], b = melody[i + 1], g0 = a.t + a.d, gap = b.t - g0;
+      const r = rs(a.sec);
       if (gap < 6 || !melodicAt(g0) || r() < 0.25) continue;
       const n = gap >= 10 ? 4 : 3, up = r() < 0.6;
       let p = a.p + (up ? -5 : 5);
@@ -1342,7 +1365,15 @@ const SongSketch = (() => {
     /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
     const HM = ['color', 'stats', 'simple', 'simple7'];
     const hm = HM.includes(opts.harmony) ? opts.harmony : (HM.includes(G.harmony) ? G.harmony : 'color');
-    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm };
+    /* 섹션 시드(v1.17): 섹션 종류(A·B·C…)마다 코드 시드 h·멜로디 시드 m. opts.secSeeds로 일부만 주면 그 섹션만 바뀐다
+       (앱: 섹션 하나만 다시 · 멜로디만 다시 · 이 섹션만 남기고 다시 · 고정). 안 주면 harmSeed·melSeed와 섹션 글자에서 정해진다 */
+    const hashL = L => { let h = 2166136261; for (const c of String(L)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+    const given = opts.secSeeds || {}, secSeeds = {};
+    for (const L of [...new Set(form.secs.map(x => x.L))]) {
+      const g = given[L] || {};
+      secSeeds[L] = { h: (g.h === undefined ? (hs ^ hashL(L)) : g.h) >>> 0, m: (g.m === undefined ? (ms ^ hashL(L) ^ 0x5bd1e995) : g.m) >>> 0 };
+    }
+    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
@@ -1374,12 +1405,12 @@ const SongSketch = (() => {
     for (const L of order) firstOf[L] = form.secs.find(s => s.L === L);
     for (const L of order) {
       const s = firstOf[L], rg = Object.assign({}, regs, { center: regs.center + (s.role === 'chorus' ? 3 : s.role === 'post' ? 2 : s.role === 'pre' ? 1.5 : 0) });
-      composed[L] = { notes: composeSection(rm, s, chordsAt(s), M, G, rg, null, keyRef), rg };
+      composed[L] = { notes: composeSection(mulberry32(secSeeds[L].m ^ 0x85ebca6b), s, chordsAt(s), M, G, rg, null, keyRef), rg };
     }
     const melody = [];
     for (const s of form.secs) {
       let notes = null;
-      if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(rm, composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
+      if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(mulberry32(secSeeds[s.L].m ^ Math.imul(form.secs.indexOf(s) + 1, 0x27d4eb2f)), composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
       else if ((s.role === 'inst' || (s.role === 'intro' && s.n >= 4)) && composed[H.chorusL] && rm() < 0.5) {
         /* 간주·인트로에서 훅을 악기로 미리 들려준다 */
         notes = composed[H.chorusL].notes.filter(x => x.t >= 0 && x.t < s.n * 16).map(x => Object.assign({}, x, { v: 0.55 }));
@@ -1394,11 +1425,12 @@ const SongSketch = (() => {
     melody.sort((a, b) => a.t - b.t);
     for (let i = 0; i < melody.length - 1; i++) if (melody[i].t + melody[i].d > melody[i + 1].t) melody[i].d = Math.max(1, melody[i + 1].t - melody[i].t);
     for (let i = melody.length - 1; i > 0; i--) if (melody[i].t === melody[i - 1].t) melody.splice(i, 1);
-    song.tracks = arrange(ra, song, G);
+    song.secSeeds = secSeeds;
+    song.tracks = arrange(sec => mulberry32(secSeeds[sec.L].h ^ seed ^ Math.imul(form.secs.indexOf(sec) + 1, 0x9e3779b1) ^ 0xc2b2ae35), song, G);
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
     song.tracks.melody = melody;
-    song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
+    song.tracks.counter = G.counter ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
     song.counterInst = G.counter || null;
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
     if (song.leadOverride && song.inst) song.inst.melody = { guitar: 'nylon', egtr: 'odgtr', sax: 'sax' }[song.lead] || song.lead;
@@ -1923,7 +1955,7 @@ try{const sv=JSON.parse(localStorage.getItem('songsketch.v1')||'null');if(sv&&ty
 /* ── 재생(engine/playback.js) ── */
 const TRACKS=[['melody','멜로디'],['counter','대선율·화음'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
 const muted={};
-let song=null,params=null,raf=0,downloads=null,exporting=false;
+let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null;const locked=new Set();
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
 const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
@@ -1979,10 +2011,11 @@ for(const[k,l]of TRACKS){const b=document.createElement('button');b.type='button
 /* ── 차트·비교 ── */
 function renderChart(){
   const ch=$('#chart');ch.replaceChildren();
-  for(const s of song.secs){const row=document.createElement('div');row.className='sec';const b=document.createElement('b');b.textContent=s.label+' · '+s.n+'마디'+(s.shift?' ↑'+s.shift:'');b.style.background='var(--r-'+s.role+')';if(s.role==='chorus')b.style.color='#0b2a1a';
+  for(const s of song.secs){const row=document.createElement('div');row.className='sec'+(sel&&s.L===sel?' sel':sel&&!song.secSeeds[sel]?'':'');const b=document.createElement('b');b.textContent=(locked.has(s.L)?'🔒 ':'')+s.label+' · '+s.n+'마디'+(s.shift?' ↑'+s.shift:'');b.style.background='var(--r-'+s.role+')';if(s.role==='chorus')b.style.color='#0b2a1a';
+    b.tabIndex=0;b.setAttribute('role','button');b.addEventListener('click',()=>pickSec(s));b.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pickSec(s)}});
     const bars=document.createElement('div');bars.className='bars';
     for(let k=0;k<s.n;k++){const bt=(s.b0+k)*16,cs=song.chords.filter(c=>c.t<bt+16&&c.t+c.d>bt);const d=document.createElement('div');d.className='bar';
-      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));bars.append(d)}
+      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));d.addEventListener('click',()=>pickSec(s,s.b0+k));bars.append(d)}
     row.append(b,bars);ch.append(row)}
   const dg=song.diag,ref=dg.ref,tb=$('#diag');tb.replaceChildren();
   const npbRef=ref.notesPerBar[('B_'+(G[song.genre].rhyT))]||ref.notesPerBar.B_mid;
@@ -2008,15 +2041,15 @@ function readOpts(){
   if(g)o.genre=g;if(m)o.mode=m;if(k!=='')o.tonic=+k;if(t>=50&&t<=180)o.tempo=t;if(l)o.length=l;if(kc)o.keyChange=kc==='on';if(rf)o.ref=rf;if(ml)o.melody=ml;if(idr)o.introDrums=idr==='on';if(ld)o.lead=ld;if(itr)o.intro=itr==='on';if(hm)o.harmony=hm;
   o.prompt=text;return o;   /* 길이를 안 정하면 카테고리 기본(게임·영상 루프는 짧게) */
 }
-function build(p){
-  stop();Playback.seek(0);
+function build(p,keep){
+  stop();Playback.seek(0);if(!keep){sel=null;locked.clear()}
   try{song=ss.generate(p)}catch(e){$('#status').textContent='만들지 못했습니다: '+e.message;return}
   params=p;
   $('#sTitle').textContent=song.title;
   $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
   for(const b of ['#playBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=exporting&&/mp3|midi|xml/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=false;
-  renderChart();draw();
+  if(sel&&!song.secSeeds[sel])sel=null;renderChart();showSec();draw();
   $('#status').textContent='';
   try{localStorage.setItem('songsketch.v1',JSON.stringify({prompt:p.prompt}))}catch(_){}
 }
@@ -2024,9 +2057,31 @@ function make(){const p=readOpts();p.seed=Math.floor(Math.random()*1e9);build(p)
 $('#promptForm').addEventListener('submit',ev=>{ev.preventDefault();make()});
 $('#prompt').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.metaKey||ev.ctrlKey)){ev.preventDefault();make()}});
 $('#playBtn').addEventListener('click',()=>{if(!song)return;if(playing())stop();else{const o=pos();play(o>=song.bars*16*spb()-.05?0:o)}});
-$('#reMel').addEventListener('click',()=>{if(!params)return;build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:Math.floor(Math.random()*1e9)}))});
-$('#reHarm').addEventListener('click',()=>{if(!params)return;build(Object.assign({},params,{harmSeed:Math.floor(Math.random()*1e9),melSeed:Math.floor(Math.random()*1e9)}))});
-$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed});
+/* ── 섹션 부품 갈아 끼우기(v1.17): 섹션 종류(벌스·후렴…)마다 코드 시드·멜로디 시드가 따로 있어, 한 섹션만 바꾸거나 고정할 수 있다 ── */
+const rnd=()=>Math.floor(Math.random()*1e9)>>>0;
+const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],FLATK=[5,10,3,8,1,6];
+const keyOf=sh=>{const kr=(song.keyRef+(sh||0))%12,t=(song.tonic+(sh||0))%12;return (FLATK.includes(kr)?KEYS[t]:KEYS[t].replace('E♭','D♯').replace('A♭','G♯').replace('B♭','A♯'))+(song.mode==='minor'?' 단조':' 장조')};
+function pickSec(s,bar){sel=s.L;showSec(bar);renderChart();draw()}
+function showSec(bar){
+  const on=!!(song&&sel&&song.secSeeds[sel]);$('#secInfo').hidden=$('#secActs').hidden=!on;$('#secHint').hidden=on;
+  if(!on)return;
+  const occ=song.secs.filter(x=>x.L===sel),f=occ[0],sh=[...new Set(occ.map(x=>x.shift||0))];
+  const first=song.chords.filter(c=>c.t>=f.b0*16&&c.t<(f.b0+f.n)*16).map(c=>ss.chordName(c.c,song.keyRef+(f.shift||0))).filter((v,i,a)=>v!==a[i-1]);
+  const info=$('#secInfo');info.replaceChildren();const b=document.createElement('b');b.textContent=f.label+' ('+sel+') · '+f.n+'마디'+(occ.length>1?' × '+occ.length+'번':'')+' · '+keyOf(0)+(sh.some(Boolean)?' (마지막 후렴은 '+keyOf(Math.max(...sh))+'로 전조)':'')+(locked.has(sel)?' · 🔒 고정':'');
+  const sm=document.createElement('small');sm.textContent=(bar!==undefined?(bar+1)+'마디가 들어 있는 섹션 · ':'')+'코드: '+first.join(' – ')+(occ.length>1?' · 같은 이름의 반복 섹션도 함께 바뀝니다':'');info.append(b,sm);
+  $('#secLock').textContent=locked.has(sel)?'고정 풀기':'고정';$('#secLock').setAttribute('aria-pressed',String(locked.has(sel)));
+  for(const id of ['#secRe','#secMel','#secKeep'])$(id).disabled=exporting}
+function rebuildSecs(seeds,msg){const L=sel;build(Object.assign({},params,{secSeeds:seeds}),true);if(!song)return;showSec();const f=song.secs.find(x=>x.L===L);$('#status').textContent=msg;if(f)play(f.b0*16*spb()).then(()=>{$('#status').textContent=msg+' — 그 섹션부터 재생 중'})}
+const allSeeds=()=>JSON.parse(JSON.stringify(song.secSeeds));
+$('#secRe').addEventListener('click',()=>{if(!sel)return;const sd=allSeeds();sd[sel]={h:rnd(),m:rnd()};rebuildSecs(sd,'이 섹션의 코드와 멜로디를 새로 만들었습니다.')});
+$('#secMel').addEventListener('click',()=>{if(!sel)return;const sd=allSeeds();sd[sel].m=rnd();rebuildSecs(sd,'이 섹션의 멜로디만 새로 만들었습니다.')});
+$('#secKeep').addEventListener('click',()=>{if(!sel)return;const sd=allSeeds();for(const L in sd)if(L!==sel&&!locked.has(L))sd[L]={h:rnd(),m:rnd()};rebuildSecs(sd,'이 섹션'+(locked.size?'과 고정한 섹션':'')+'만 남기고 나머지를 새로 만들었습니다.')});
+$('#secLock').addEventListener('click',()=>{if(!sel)return;locked.has(sel)?locked.delete(sel):locked.add(sel);showSec();renderChart()});
+$('#secOff').addEventListener('click',()=>{sel=null;showSec();renderChart()});
+/* 위쪽 ‘코드부터 다시’·‘멜로디만 다시’: 고정한 섹션은 그대로 */
+$('#reMel').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L].m=rnd();build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:rnd(),secSeeds:sd}),true);showSec()});
+$('#reHarm').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L]={h:rnd(),m:rnd()};build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd}),true);showSec()});
+$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed,secSeeds:song.secSeeds});
   try{await navigator.clipboard.writeText(rec);$('#status').textContent='레시피를 복사했습니다. 같은 값으로 엔진을 돌리면 같은 곡이 나옵니다.'}catch(_){$('#status').textContent='복사가 막혀 있습니다. 레시피: '+rec}});
 /* ── 내보내기: Claude 아티팩트에서는 downloads 기능으로, 그 밖(GitHub 데모 등)은 브라우저 다운로드로 ── */
 const baseName=()=>'songsketch-'+song.genre+'-'+song.seed;

@@ -686,12 +686,14 @@ const SongSketch = (() => {
     }
     return out;
   }
-  function planHarmony(r, form, opt, G) {
+  function planHarmony(r0, form, opt, G) {
     const st = S(), byL = {}, srcL = {};
     const need = {}, roleOf = {};
     for (const s of form.secs) { need[s.L] = Math.max(need[s.L] || 0, s.n); if (!roleOf[s.L]) roleOf[s.L] = s.role; }
     const melodic = Object.keys(need).filter(L => MELODIC.has(roleOf[L]));
     for (const L of melodic) {
+      /* 섹션 종류마다 따로 뽑은 난수(v1.17): 한 섹션만 다시 만들어도 다른 섹션 코드는 그대로 */
+      const r = opt.rngH ? opt.rngH(L) : r0;
       const nHalf = need[L] * 2, role = roleOf[L];
       const loops = progPool(st.section_loops, role, opt.mode), progs = progPool(st.section_progressions, role, opt.mode);
       let toks = null;
@@ -700,7 +702,7 @@ const SongSketch = (() => {
       if (opt.harmony === 'color') {
         if (opt.mixL === undefined) {
           const cand = melodic.filter(x => roleOf[x] === 'chorus' || roleOf[x] === 'bridge');
-          opt.mixL = cand.length && r() < (G.group === 'game' || G.group === 'mood' ? 0.3 : 0.12) ? cand[Math.floor(r() * cand.length)] : null;
+          opt.mixL = cand.length && r0() < (G.group === 'game' || G.group === 'mood' ? 0.3 : 0.12) ? cand[Math.floor(r0() * cand.length)] : null;
         }
         const allow = opt.mixL === L;
         /* v1.15 기본: 샘플 카테고리는 샘플 비중만큼 샘플 마디 프레이즈를 통째로, 나머지는 교회 화성 규칙(샘플 코드 이동으로 가중) */
@@ -782,7 +784,7 @@ const SongSketch = (() => {
       strict,
       /* 코드톤 모드: 코드톤끼리는 3~5반음 간격이 많아 실측 음정 분포(2도 위주)를 그대로 쓰면 같은 음 반복이 40%를 넘는다.
          음정 가중 지수를 낮추고 같은 음 가중을 줄여 실측 같은 음 반복(약 23%)에 맞춘다(규칙, tools/test.js로 측정) */
-      semiBoost: strict ? 1 : melCal(st, 'semi'), repW: strict ? 0.25 : melCal(st, 'rep'), ivExp: strict ? 0.6 : 0.85,
+      semiBoost: strict ? 1 : melCal(st, 'semi'), repW: strict ? 0.28 : melCal(st, 'rep'), ivExp: strict ? 0.6 : 0.85,
       ctOn: melCal(st, 'ctOn'), ctOff: melCal(st, 'ctOff'),
       ivW: statW(st.interval), degS: statW(st.degree_strong), degW: statW(st.degree_weak), fin: statW(st.phrase_final_degree),
       first: Object.entries(st.phrase_first_onset16).map(([k, v]) => [+k, v]),
@@ -910,11 +912,13 @@ const SongSketch = (() => {
     return best.v;
   }
   const bassOf = (c, keyRef) => { const pc = mod12((c.bass !== null && c.bass !== undefined ? c.deg + c.bass : c.deg) + keyRef); return 36 + mod12(pc - 36 + 0) + (mod12(pc) < 4 ? 12 : 0); };
-  function arrange(r, song, G) {
+  function arrange(rf, song, G) {
     const T = { melody: [], keys: [], bass: [], pad: [], drums: [] };
+    let r = null, curSec = null;   /* 섹션마다 따로 뽑은 난수(한 섹션을 바꿔도 다른 섹션 반주 무늬는 그대로) */
     const keyRefAt = t => song.keyRef + (song.secs.find(s => t >= s.b0 * 16 && t < (s.b0 + s.n) * 16) || {}).shift || 0;
     let prevV = null;
     for (const ch of song.chords) {
+      if (ch.sec !== curSec) { curSec = ch.sec; r = rf(curSec); }
       const s = ch.sec, e = s.energy, kr = song.keyRef + (s.shift || 0);
       const v = voiceChord(ch.c, kr, prevV, G.comp === 'lhArp' ? 58 : 62); prevV = v;
       const bass = bassOf(ch.c, kr);
@@ -1102,8 +1106,9 @@ const SongSketch = (() => {
   /* ── 드럼 없는 장르의 받침 성부(규칙): 멜로디를 더 풍성하게.
      ① 화음 성부: 4칸(4분음표) 이상인 멜로디 음 아래에 3~9반음 아래의 코드톤(3도·6도 우선)을 함께 낸다.
      ② 응답 악구: 선율 구간에서 멜로디가 6칸 이상 쉬는 자리에 코드톤 3~4음 8분음표 분산화음(오르거나 내리거나)을 넣는다. */
-  function makeCounter(r, song, melody) {
+  function makeCounter(rf, song, melody) {
     const out = [], chords = song.chords;
+    const RS = {}, rs = si => (RS[si] = RS[si] || rf(si));   /* 섹션마다 따로 뽑은 난수 */
     const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
     const pcsAt = t => { const ch = at(t); return melodyTones(ch.c).map(x => mod12(x + song.keyRef + (ch.sec.shift || 0))); };
     const melodicAt = t => { const s = song.secs.find(x => t >= x.b0 * 16 && t < (x.b0 + x.n) * 16); return s && MELODIC.has(s.role) ? s : null; };
@@ -1111,7 +1116,7 @@ const SongSketch = (() => {
       if (m.d < 4 || !melodicAt(m.t)) continue;
       const ct = pcsAt(m.t); let best = null;
       for (const iv of [3, 4, 8, 9, 5, 7]) if (ct.includes(mod12(m.p - iv))) { best = m.p - iv; break; }
-      if (best !== null && r() < 0.85) {
+      if (best !== null && rs(m.sec)() < 0.85) {
         const nx = chords.find(c => c.t > m.t && c.t < m.t + m.d);   /* 다음 코드와 부딪히면 코드가 바뀌는 지점에서 자른다 */
         const d = nx && !melodyTones(nx.c).map(x => mod12(x + song.keyRef + (nx.sec.shift || 0))).includes(mod12(best)) ? nx.t - m.t : m.d;
         out.push({ t: m.t, d, p: best, v: (m.v || 0.7) * 0.7 });
@@ -1119,6 +1124,7 @@ const SongSketch = (() => {
     }
     for (let i = 0; i < melody.length - 1; i++) {
       const a = melody[i], b = melody[i + 1], g0 = a.t + a.d, gap = b.t - g0;
+      const r = rs(a.sec);
       if (gap < 6 || !melodicAt(g0) || r() < 0.25) continue;
       const n = gap >= 10 ? 4 : 3, up = r() < 0.6;
       let p = a.p + (up ? -5 : 5);
@@ -1186,7 +1192,15 @@ const SongSketch = (() => {
     /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
     const HM = ['color', 'stats', 'simple', 'simple7'];
     const hm = HM.includes(opts.harmony) ? opts.harmony : (HM.includes(G.harmony) ? G.harmony : 'color');
-    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm };
+    /* 섹션 시드(v1.17): 섹션 종류(A·B·C…)마다 코드 시드 h·멜로디 시드 m. opts.secSeeds로 일부만 주면 그 섹션만 바뀐다
+       (앱: 섹션 하나만 다시 · 멜로디만 다시 · 이 섹션만 남기고 다시 · 고정). 안 주면 harmSeed·melSeed와 섹션 글자에서 정해진다 */
+    const hashL = L => { let h = 2166136261; for (const c of String(L)) h = Math.imul(h ^ c.charCodeAt(0), 16777619); return h >>> 0; };
+    const given = opts.secSeeds || {}, secSeeds = {};
+    for (const L of [...new Set(form.secs.map(x => x.L))]) {
+      const g = given[L] || {};
+      secSeeds[L] = { h: (g.h === undefined ? (hs ^ hashL(L)) : g.h) >>> 0, m: (g.m === undefined ? (ms ^ hashL(L) ^ 0x5bd1e995) : g.m) >>> 0 };
+    }
+    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
@@ -1218,12 +1232,12 @@ const SongSketch = (() => {
     for (const L of order) firstOf[L] = form.secs.find(s => s.L === L);
     for (const L of order) {
       const s = firstOf[L], rg = Object.assign({}, regs, { center: regs.center + (s.role === 'chorus' ? 3 : s.role === 'post' ? 2 : s.role === 'pre' ? 1.5 : 0) });
-      composed[L] = { notes: composeSection(rm, s, chordsAt(s), M, G, rg, null, keyRef), rg };
+      composed[L] = { notes: composeSection(mulberry32(secSeeds[L].m ^ 0x85ebca6b), s, chordsAt(s), M, G, rg, null, keyRef), rg };
     }
     const melody = [];
     for (const s of form.secs) {
       let notes = null;
-      if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(rm, composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
+      if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(mulberry32(secSeeds[s.L].m ^ Math.imul(form.secs.indexOf(s) + 1, 0x27d4eb2f)), composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
       else if ((s.role === 'inst' || (s.role === 'intro' && s.n >= 4)) && composed[H.chorusL] && rm() < 0.5) {
         /* 간주·인트로에서 훅을 악기로 미리 들려준다 */
         notes = composed[H.chorusL].notes.filter(x => x.t >= 0 && x.t < s.n * 16).map(x => Object.assign({}, x, { v: 0.55 }));
@@ -1238,11 +1252,12 @@ const SongSketch = (() => {
     melody.sort((a, b) => a.t - b.t);
     for (let i = 0; i < melody.length - 1; i++) if (melody[i].t + melody[i].d > melody[i + 1].t) melody[i].d = Math.max(1, melody[i + 1].t - melody[i].t);
     for (let i = melody.length - 1; i > 0; i--) if (melody[i].t === melody[i - 1].t) melody.splice(i, 1);
-    song.tracks = arrange(ra, song, G);
+    song.secSeeds = secSeeds;
+    song.tracks = arrange(sec => mulberry32(secSeeds[sec.L].h ^ seed ^ Math.imul(form.secs.indexOf(sec) + 1, 0x9e3779b1) ^ 0xc2b2ae35), song, G);
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
     song.tracks.melody = melody;
-    song.tracks.counter = G.counter ? makeCounter(rc, song, melody) : [];
+    song.tracks.counter = G.counter ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
     song.counterInst = G.counter || null;
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
     if (song.leadOverride && song.inst) song.inst.melody = { guitar: 'nylon', egtr: 'odgtr', sax: 'sax' }[song.lead] || song.lead;
