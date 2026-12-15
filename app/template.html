@@ -104,7 +104,9 @@ button,select,input,textarea{font:inherit;color:inherit}
       <div class="acts">
         <button class="btn" id="reMel" disabled title="형식과 코드는 두고 멜로디만 새로">멜로디만 다시</button>
         <button class="btn" id="reHarm" disabled title="형식은 두고 코드와 멜로디를 새로">코드부터 다시</button>
-        <button class="btn" id="dlBtn" disabled hidden>MIDI·악보 받기</button>
+        <button class="btn" id="mp3Btn" disabled title="지금 켜 둔 트랙을 MP3(192kbps)로">MP3 받기</button>
+        <button class="btn" id="midiBtn" disabled title="트랙별 MIDI(멜로디·대선율·건반·패드·베이스·드럼)">MIDI 받기</button>
+        <button class="btn" id="xmlBtn" disabled title="멜로디 + 코드 리드시트(MusicXML)">악보 받기</button>
         <button class="btn" id="copyBtn" disabled>레시피 복사</button>
       </div>
     </div>
@@ -143,7 +145,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .foot{font-size:13px;color:var(--mute);padding-top:0}
 .foot a{color:inherit}
 </style>
-<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스.</div></footer>
+<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 
 <script id="engine">/*__ENGINE__*/</script>
 <script>
@@ -166,7 +168,7 @@ try{const sv=JSON.parse(localStorage.getItem('songsketch.v1')||'null');if(sv&&ty
 /* ── 재생(engine/playback.js) ── */
 const TRACKS=[['melody','멜로디'],['counter','대선율·화음'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
 const muted={};
-let song=null,params=null,raf=0,downloads=null;
+let song=null,params=null,raf=0,downloads=null,exporting=false;
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
 const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
@@ -258,7 +260,7 @@ function build(p){
   $('#sTitle').textContent=song.title;
   $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
-  for(const b of ['#playBtn','#reMel','#reHarm','#copyBtn'])$(b).disabled=false;$('#dlBtn').disabled=!downloads;
+  for(const b of ['#playBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=exporting&&/mp3|midi|xml/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=false;
   renderChart();draw();
   $('#status').textContent='';
   try{localStorage.setItem('songsketch.v1',JSON.stringify({prompt:p.prompt}))}catch(_){}
@@ -271,12 +273,23 @@ $('#reMel').addEventListener('click',()=>{if(!params)return;build(Object.assign(
 $('#reHarm').addEventListener('click',()=>{if(!params)return;build(Object.assign({},params,{harmSeed:Math.floor(Math.random()*1e9),melSeed:Math.floor(Math.random()*1e9)}))});
 $('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed});
   try{await navigator.clipboard.writeText(rec);$('#status').textContent='레시피를 복사했습니다. 같은 값으로 엔진을 돌리면 같은 곡이 나옵니다.'}catch(_){$('#status').textContent='복사가 막혀 있습니다. 레시피: '+rec}});
-$('#dlBtn').addEventListener('click',async()=>{if(!song||!downloads)return;
-  const base=('songsketch-'+song.genre+'-'+song.seed);
-  const data=ss.zip([{name:base+'.mid',data:ss.toMidi(song)},{name:base+'.musicxml',data:ss.toMusicXml(song)}]);
-  try{await downloads.save({filename:base+'.zip',data:new Blob([data])});$('#status').textContent='MIDI와 MusicXML을 zip으로 저장했습니다.'}
-  catch(e){$('#status').textContent=e&&e.code==='declined'?'저장을 취소했습니다.':'이 화면에서는 저장할 수 없습니다.'}});
-if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d;if(d){$('#dlBtn').hidden=false;$('#dlBtn').disabled=!song}}).catch(()=>{})}
+/* ── 내보내기: Claude 아티팩트에서는 downloads 기능으로, 그 밖(GitHub 데모 등)은 브라우저 다운로드로 ── */
+const baseName=()=>'songsketch-'+song.genre+'-'+song.seed;
+async function saveFile(name,blob,ok){
+  if(downloads){try{await downloads.save({filename:name,data:blob});$('#status').textContent=ok}catch(e){$('#status').textContent=e&&e.code==='declined'?'저장을 취소했습니다.':'이 화면에서는 저장할 수 없습니다.'}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);$('#status').textContent=ok}
+$('#midiBtn').addEventListener('click',()=>{if(!song)return;saveFile(baseName()+'.mid',new Blob([ss.toMidi(song)],{type:'audio/midi'}),'MIDI를 저장했습니다 (트랙: 멜로디·대선율·건반·패드·베이스·드럼, 템포·박자 포함).')});
+$('#xmlBtn').addEventListener('click',()=>{if(!song)return;saveFile(baseName()+'.musicxml',new Blob([ss.toMusicXml(song)],{type:'application/vnd.recordare.musicxml+xml'}),'악보(MusicXML: 멜로디 + 코드)를 저장했습니다.')});
+$('#mp3Btn').addEventListener('click',async()=>{if(!song||exporting)return;
+  exporting=true;for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=true;setIcon();
+  const st=$('#status'),cur=song;Playback.setQuality($('#oQual').value);
+  st.textContent='MP3 만드는 중… 악기 소리 준비';
+  try{const r=await Playback.exportMp3(cur,{onProgress:(stage,v)=>{st.textContent='MP3 만드는 중… '+(stage==='render'?'소리 렌더링':'MP3로 압축')+' '+Math.round(v*100)+'%'}});
+    const mb=(r.blob.size/1048576).toFixed(1),how=r.mode==='soundfont'?'고음질 사운드폰트':r.mode==='samples'?'악기 샘플':'내장 신스';
+    await saveFile(baseName()+'.mp3',r.blob,'MP3를 저장했습니다 ('+fmt(r.seconds)+', '+mb+'MB, '+how+(Object.values(muted).some(Boolean)?', 꺼 둔 트랙 제외':'')+').')}
+  catch(e){st.textContent='MP3를 만들지 못했습니다: '+(e&&e.message||e)}
+  finally{exporting=false;for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=!song;setIcon();draw()}});
+if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{})}
 document.addEventListener('keydown',ev=>{if(ev.code==='Space'&&!/TEXTAREA|INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)&&song){ev.preventDefault();$('#playBtn').click()}});
 build(Object.assign(readOpts(),{seed:20261211}));
 }

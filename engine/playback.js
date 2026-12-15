@@ -124,22 +124,28 @@ const Playback = (() => {
 
   const MAKEUP = 1.4;   /* 출력 크기: 브라우저 녹음 기준 -13~-16 LUFS, 최고 -1dBFS 안팎 */
   function softClip(knee, ceil) { const n = 4096, c = new Float32Array(n); for (let i = 0; i < n; i++) { const x = i / (n - 1) * 2 - 1, a = Math.abs(x); c[i] = Math.sign(x) * (a <= knee ? a : knee + (ceil - knee) * Math.tanh((a - knee) / (ceil - knee))); } return c; }
+  /* 마스터 체인을 아무 오디오 컨텍스트에나(재생·MP3 내보내기 렌더 공용) */
+  function buildChain(ac, raw) {
+    const m = ac.createGain(); m.gain.value = raw ? 1 : 0.9;
+    /* 마스터: 저음 살짝(작은 스피커에서 베이스가 들리게) → 컴프레서 → 소리 키우기 → 리미터 → 부드러운 클리핑(tanh) */
+    const lowS = ac.createBiquadFilter(); lowS.type = 'lowshelf'; lowS.frequency.value = 120; lowS.gain.value = 2.5;
+    const body = ac.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = .8; body.gain.value = 1.2;   /* 베이스 배음·피아노 몸통 */
+    const comp = ac.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = .006; comp.release.value = .25;
+    const make = ac.createGain(); make.gain.value = MAKEUP;
+    const lim = ac.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .12;
+    const clip = ac.createWaveShaper(); clip.curve = softClip(.85, .95);
+    if (raw) m.connect(ac.destination);   /* 내보내기 조각 렌더: 마스터링은 이어 붙인 뒤 한 번만 */
+    else { m.connect(lowS); lowS.connect(body); body.connect(comp); comp.connect(make); make.connect(lim); lim.connect(clip); clip.connect(ac.destination); }
+    const rv = ac.createConvolver(); const len = ac.sampleRate * 2.6, ir = ac.createBuffer(2, len, ac.sampleRate);
+    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
+    rv.buffer = ir; rv.connect(m);
+    const nb = ac.createBuffer(1, ac.sampleRate, ac.sampleRate); const nd = nb.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    return { master: m, rev: rv, noiseBuf: nb };
+  }
   function ensure() {
     if (ctx) return ctx;
     ctx = new (window.AudioContext || window.webkitAudioContext)();
-    master = ctx.createGain(); master.gain.value = 0.9;
-    /* 마스터: 저음 살짝(작은 스피커에서 베이스가 들리게) → 컴프레서 → 소리 키우기 → 리미터 → 부드러운 클리핑(tanh) */
-    const lowS = ctx.createBiquadFilter(); lowS.type = 'lowshelf'; lowS.frequency.value = 120; lowS.gain.value = 2.5;
-    const body = ctx.createBiquadFilter(); body.type = 'peaking'; body.frequency.value = 700; body.Q.value = .8; body.gain.value = 1.2;   /* 베이스 배음·피아노 몸통 */
-    const comp = ctx.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 8; comp.ratio.value = 3; comp.attack.value = .006; comp.release.value = .25;
-    const make = ctx.createGain(); make.gain.value = MAKEUP;
-    const lim = ctx.createDynamicsCompressor(); lim.threshold.value = -3; lim.knee.value = 0; lim.ratio.value = 20; lim.attack.value = .001; lim.release.value = .12;
-    const clip = ctx.createWaveShaper(); clip.curve = softClip(.85, .95);
-    master.connect(lowS); lowS.connect(body); body.connect(comp); comp.connect(make); make.connect(lim); lim.connect(clip); clip.connect(ctx.destination);
-    rev = ctx.createConvolver(); const len = ctx.sampleRate * 2.6, ir = ctx.createBuffer(2, len, ctx.sampleRate);
-    for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.6); }
-    rev.buffer = ir; rev.connect(master);
-    noiseBuf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate); const nd = noiseBuf.getChannelData(0); for (let i = 0; i < nd.length; i++) nd[i] = Math.random() * 2 - 1;
+    ({ master, rev, noiseBuf } = buildChain(ctx));
     return ctx;
   }
   function makeBuses() {
@@ -203,18 +209,17 @@ const Playback = (() => {
     const now = ctx.currentTime, ahead = now + .15, sp = spb(), snd = sndFor(song);
     while (ptr < events.length) {
       const e = events[ptr], tt = startAt + (e.t * sp - offset); if (tt > ahead) break;
-      if (tt >= now - .02 && buses[e.k]) {
-        const at = Math.max(now, tt), bus = buses[e.k].g;
-        if (e.k === 'drums') drum(bus, at, e.n, e.v);
-        else {
-          const [smp, syn] = e.strings ? ['strings', 'strings'] : (snd[e.k] || snd.melody), dur = Math.max(.06, e.d * sp * .96);
-          const rel = e.k === 'pad' ? .8 : e.k === 'bass' ? .08 : .25;
-          if (!(mode === 'samples' && banks[smp] && sample(banks[smp], bus, at, e.p, dur, e.v, rel))) synth(syn, bus, at, e.p, dur, e.v);
-        }
-      }
+      if (tt >= now - .02 && buses[e.k]) playEvent(e, Math.max(now, tt), sp, snd);
       ptr++;
     }
     if (ptr >= events.length && ctx.currentTime > startAt + song.bars * 16 * sp - offset + .3) { stop(); offset = 0; if (onEnd) onEnd(); }
+  }
+  function playEvent(e, at, sp, snd) {
+    const bus = buses[e.k].g;
+    if (e.k === 'drums') return drum(bus, at, e.n, e.v);
+    const [smp, syn] = e.strings ? ['strings', 'strings'] : (snd[e.k] || snd.melody), dur = Math.max(.06, e.d * sp * .96);
+    const rel = e.k === 'pad' ? .8 : e.k === 'bass' ? .08 : .25;
+    if (!(mode === 'samples' && banks[smp] && sample(banks[smp], bus, at, e.p, dur, e.v, rel))) synth(syn, bus, at, e.p, dur, e.v);
   }
   /* 재생: 샘플을 최대 waitMs 동안 받아 보고, 안 되면 신스로 바로 시작 */
   async function play(s, opt) {
@@ -245,8 +250,100 @@ const Playback = (() => {
     if (master && ctx) { const g = master.gain; g.cancelScheduledValues(ctx.currentTime); g.setValueAtTime(g.value, ctx.currentTime); g.linearRampToValueAtTime(0, ctx.currentTime + .08);
       const old = buses; setTimeout(() => { for (const b of Object.values(old)) { try { b.g.disconnect(); } catch (_) {} } }, 150); buses = {}; }
   }
+  /* ═══ MP3 내보내기 (v1.16) ═══
+     사운드폰트를 받을 수 있으면(GitHub 데모) 모듈 워커에서 spessasynth_core로 실시간보다 빠르게 렌더 → 재생과 같은 마스터 체인 → MP3(lamejs, 192kbps).
+     못 받으면(대화창 등) 재생과 같은 샘플·신스 그래프를 OfflineAudioContext에 한꺼번에 예약해 렌더. 꺼 둔 트랙은 빼고 내보낸다. */
+  const EXPORT_MOD = './vendor/export/songsketch_export.js', SR = 44100;
+  const withoutMuted = s => Object.assign({}, s, { tracks: Object.fromEntries(Object.entries(s.tracks).map(([k, v]) => [k, muted[k] ? [] : v])) });
+  function viaWorker(msg, transfer, onProg) {
+    return new Promise((res, rej) => {
+      let w; try { w = new Worker(new URL(EXPORT_MOD, document.baseURI), { type: 'module' }); } catch (e) { return rej(e); }
+      w.onmessage = ev => { const m = ev.data; if (m.type === 'progress') onProg && onProg(m.value); else { w.terminate(); m.type === 'done' ? res(m) : rej(new Error(m.message)); } };
+      w.onerror = e => { w.terminate(); rej(e instanceof Error ? e : new Error(e.message || 'worker')); };
+      w.postMessage(msg, transfer.filter(Boolean));
+    });
+  }
+  async function exportCall(fn, msg, transfer, onProg) {
+    try { return await viaWorker(msg, transfer, onProg); }
+    catch (_) { const mod = await import(new URL(EXPORT_MOD, document.baseURI).href); return fn(mod, onProg); }   /* 워커를 못 띄우는 곳: 메인 스레드에서 */
+  }
+  async function masterOffline(L, R) {
+    const off = new OfflineAudioContext(2, L.length, SR), b = off.createBuffer(2, L.length, SR);
+    b.copyToChannel(L, 0); b.copyToChannel(R, 1);
+    const src = off.createBufferSource(); src.buffer = b; src.connect(buildChain(off).master); src.start(0);
+    return off.startRendering();
+  }
+  /* 샘플·신스 렌더: 곡 전체 음을 한 그래프에 올리면 노드가 수천 개라 실시간보다 느렸다(3분 42초 곡 8분) →
+     15초 조각마다 그 조각에서 시작하는 음만 새 OfflineAudioContext에 올리고(꼬리 4초 포함) 이어 더한 뒤, 마스터 체인은 전체에 한 번 */
+  async function renderGraph(s, onProg) {
+    const keep = { ctx, master, rev, noiseBuf, buses, banks, song, mode, events };
+    const CH = 15, TAIL = 4, dur = s.bars * 16 * (60 / s.tempo / 4) + 3, total = Math.ceil(dur * SR);
+    const OL = new Float32Array(total), OR = new Float32Array(total);
+    try {
+      song = s; banks = {}; mode = 'synth';
+      const snd = sndFor(song);
+      const need = [...new Set(['melody', 'keys', 'pad', 'bass'].map(k => snd[k][0]).concat(['strings'], (song.tracks.counter || []).length ? [(snd.counter || snd.melody)[0]] : []))];
+      if (typeof fetch === 'function') {
+        const dec = new OfflineAudioContext(2, SR, SR);   /* 디코딩한 AudioBuffer는 다른 컨텍스트에서도 쓸 수 있다 */
+        try { const got = await withTimeout(Promise.all(need.map(n => decodeSet(dec, n))), 15000); need.forEach((n, i) => { banks[n] = got[i]; }); mode = 'samples'; } catch (_) { mode = 'synth'; }
+      }
+      const used = mode; flatten();
+      const sp = spb(), all = events;
+      for (let c0 = 0; c0 < dur; c0 += CH) {
+        /* 꼬리: 조각에서 시작한 음 중 가장 늦게 끝나는 음 + 울림(잔향 2.6초·패드 놓임) — 길게 끄는 패드가 조각 끝에서 잘리지 않게 */
+        let end = c0 + CH;
+        for (const e of all) { const at = .05 + e.t * sp; if (at >= c0 && at < c0 + CH) end = Math.max(end, at + (e.d || 1) * sp); }
+        const len = Math.min(total - Math.floor(c0 * SR), Math.ceil((end - c0 + TAIL) * SR));
+        if (len <= 0) break;
+        const off = new OfflineAudioContext(2, len, SR);
+        ctx = off; ({ master, rev, noiseBuf } = buildChain(off, true)); buses = {}; makeBuses();
+        for (const e of all) { const at = .05 + e.t * sp; if (at >= c0 && at < c0 + CH && buses[e.k]) playEvent(e, at - c0, sp, snd); }
+        const b = await off.startRendering(), o = Math.floor(c0 * SR), L = b.getChannelData(0), R = b.getChannelData(1);
+        for (let i = 0; i < L.length && o + i < total; i++) { OL[o + i] += L[i]; OR[o + i] += R[i]; }
+        onProg && onProg(Math.min(1, (c0 + CH) / dur));
+      }
+      return { buf: await masterOffline(OL, OR), used };
+    } finally { ({ ctx, master, rev, noiseBuf, buses, banks, song, mode, events } = keep); }
+  }
+  /* 내보낼 소리 크기: 400ms 블록 RMS(-70dB 절대·-10dB 상대 게이트, BS.1770 방식에서 K 필터만 뺀 근사)를 -14로, 최고점은 -1dBFS 안.
+     사운드폰트 렌더는 -13 LUFS 안팎, 내장 신스는 -6 LUFS로 너무 컸다 */
+  function loudness(L, R, target = -14, ceil = 0.89) {
+    const B = Math.round(SR * 0.4), blk = [];
+    for (let o = 0; o + B <= L.length; o += B) { let e = 0; for (let i = o; i < o + B; i++) e += L[i] * L[i] + R[i] * R[i]; blk.push(e / (2 * B)); }
+    const db = e => 10 * Math.log10(e + 1e-12), abs = blk.filter(e => db(e) > -70);
+    if (!abs.length) return 1;
+    const rel = db(abs.reduce((a, b) => a + b, 0) / abs.length) - 10, g2 = abs.filter(e => db(e) > rel);
+    const lv = db(g2.reduce((a, b) => a + b, 0) / g2.length);
+    let pk = 0; for (let i = 0; i < L.length; i++) pk = Math.max(pk, Math.abs(L[i]), Math.abs(R[i]));
+    const g = Math.min(Math.pow(10, (target - lv) / 20), ceil / (pk || 1));
+    for (let i = 0; i < L.length; i++) { L[i] *= g; R[i] *= g; }
+    return g;
+  }
+  async function exportMp3(s, opt) {
+    opt = opt || {}; const prog = opt.onProgress || (() => {});
+    stop();
+    const sm = withoutMuted(s);
+    let buf = null, used = 'soundfont';
+    if (quality === 'sf' && typeof OfflineAudioContext !== 'undefined') {
+      try {
+        const get = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
+        const [bank, piano] = await Promise.all([get(SF.bank), get(SF.piano).catch(() => null)]);
+        const mid = SongSketch.toMidi(sm), midi = mid.buffer.slice(mid.byteOffset, mid.byteOffset + mid.byteLength);
+        const r = await exportCall((mod, p) => mod.renderSF({ bank, piano, midi, sampleRate: SR, onProgress: p }).then(([L, R]) => ({ L, R })),
+          { type: 'render', bank, piano, midi, sampleRate: SR }, [], v => prog('render', v));
+        prog('render', 1);
+        buf = await masterOffline(r.L, r.R);
+      } catch (_) { buf = null; }
+    }
+    if (!buf) { const g = await renderGraph(sm, v => prog('render', v)); buf = g.buf; used = g.used; }
+    loudness(buf.getChannelData(0), buf.getChannelData(1));
+    const L = buf.getChannelData(0).slice(), R = buf.getChannelData(1).slice();
+    /* 워커로 넘긴 L·R은 옮겨져 비므로, 워커가 실패하면 렌더 결과(buf)에서 다시 읽는다 */
+    const r = await exportCall((mod, p) => mod.encodeMp3(buf.getChannelData(0), buf.getChannelData(1), SR, 192, p).then(mp3 => ({ mp3 })), { type: 'encode', L, R, sampleRate: SR, kbps: 192 }, [L.buffer, R.buffer], v => prog('encode', v));
+    return { blob: new Blob([r.mp3], { type: 'audio/mpeg' }), mode: used, seconds: buf.duration };
+  }
   function position() { if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
   function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  return { exportMp3, _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;
