@@ -7,11 +7,14 @@ import { Mp3Encoder } from '@breezystack/lamejs';
 
 const tick = () => new Promise(r => setTimeout(r, 0));
 
-export async function renderSF({ bank, piano, midi, sampleRate = 44100, tail = 2.5, onProgress }) {
+export async function renderSF({ bank, piano, orch, midi, sampleRate = 44100, tail = 2.5, onProgress }) {
   const synth = new SpessaSynthProcessor(sampleRate, { eventsEnabled: false });
   synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(bank), 'main');
   /* Salamander 그랜드 피아노(0번)를 GeneralUser GS 피아노보다 먼저(재생과 같은 우선순위) */
-  if (piano) { synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(piano), 'piano'); synth.soundBankManager.priorityOrder = ['piano', 'main']; }
+  if (piano) synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(piano), 'piano');
+  /* 오케스트라(VSCO 2 CE·VCSL, CC0): 현악·금관·팀파니·하프·오케스트라 킷을 GeneralUser GS보다 먼저 */
+  if (orch) synth.soundBankManager.addSoundBank(SoundBankLoader.fromArrayBuffer(orch), 'orch');
+  synth.soundBankManager.priorityOrder = [orch && 'orch', piano && 'piano', 'main'].filter(Boolean);
   await synth.ready;
   synth.setSystemParameter('autoAllocateVoices', true);
   const mid = BasicMIDI.fromArrayBuffer(midi);
@@ -57,7 +60,7 @@ if (typeof WorkerGlobalScope !== 'undefined' && typeof self !== 'undefined' && s
     const m = ev.data;
     try {
       if (m.type === 'render') {
-        const [L, R] = await renderSF({ bank: m.bank, piano: m.piano, midi: m.midi, sampleRate: m.sampleRate, onProgress: v => self.postMessage({ type: 'progress', stage: 'render', value: v }) });
+        const [L, R] = await renderSF({ bank: m.bank, piano: m.piano, orch: m.orch, midi: m.midi, sampleRate: m.sampleRate, onProgress: v => self.postMessage({ type: 'progress', stage: 'render', value: v }) });
         self.postMessage({ type: 'done', L, R }, [L.buffer, R.buffer]);
       } else if (m.type === 'encode') {
         const mp3 = await encodeMp3(m.L, m.R, m.sampleRate, m.kbps, v => self.postMessage({ type: 'progress', stage: 'encode', value: v }));
