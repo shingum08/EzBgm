@@ -17,7 +17,7 @@ vendor/spessasynth/      SpessaSynth 번들(spessasynth_lib + core, Apache-2.0) 
 vendor/export/           내보내기 모듈(spessasynth_core 오프라인 렌더 + lamejs MP3, LGPL-3.0) — tools/export/build_export.sh 산출물, MP3 받기 때만 불러옴
 sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) · piano.sf3 + piano/*.mp3 (Salamander Grand Piano, tools/build_piano.py 산출물) + 라이선스
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
-                         배포(gh-pages)와 대화창 아티팩트 모두 index.html + vendor/ + sounds/를 함께 올린다(v1.16부터 아티팩트도 사운드폰트 재생·MP3 렌더)
+                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3 + vendor/export/(.sf2·.sf3는 아티팩트가 서빙하지 않아 샘플·신스로 재생·MP3 렌더)
 ```
 
 **설계 원칙 (깨면 안 됨):**
