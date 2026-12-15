@@ -556,6 +556,50 @@ def song_flows(s):
             if int(w[0].split(':')[0]) in PHRASE_START[md] and len(set(w)) >= 3: out.add(md + ' ' + ' '.join(w))
     return out
 
+# style.json key_hint {파일: "D" | "F#m"}: 오디오 조 추정이 틀린 곡(딸림조·나란한조로 잡힘)의 조를 바로잡는다 — 코드 도수·멜로디를 옮긴다
+NOTE_PC = {'C': 0, 'D': 2, 'E': 4, 'F': 5, 'G': 7, 'A': 9, 'B': 11}
+def apply_key_hint(s, kh):
+    pc = (NOTE_PC[kh[0].upper()] + (1 if '#' in kh or '♯' in kh else -1 if (len(kh) > 1 and kh[1] in 'b♭') else 0)) % 12
+    mode = 'minor' if kh.endswith('m') else 'major'
+    old = s['tonic'] if s['mode'] == 'major' else (s['tonic'] + 3) % 12
+    new = pc if mode == 'major' else (pc + 3) % 12
+    sh = (old - new) % 12
+    ch = [dict(c, c=dict(c['c'], deg=(c['c']['deg'] + sh) % 12)) for c in s['ch']]
+    mel = [dict(m, p=m['p'] + sh - (12 if sh > 6 else 0)) for m in s['mel']]
+    return dict(s, ch=ch, mel=mel, tonic=pc, mode=mode)
+
+# ═══════════ 원곡 코드 진행 그대로(v1.21, style.json "copy") ═══════════
+# 사용자가 지정한 레퍼런스 카테고리는 곡마다 섹션 역할별 코드 진행(반마디 토큰열)을 그대로 남긴다. 멜로디는 남기지 않는다.
+def copy_phrases(s, B=16):
+    """반마디 코드열에서 후렴(가장 많이 되풀이되는 8마디) · 벌스(첫 후렴 바로 앞 8마디) · 프리(첫 후렴 바로 앞 4마디) ·
+    브리지(후렴·벌스와 가장 다른 8마디, 둘째 후렴 뒤)를 찾는다. 오디오 섹션 나누기보다 되풀이로 찾는 편이 안정적이었다"""
+    nh = s['bars'] * 2; H = [None] * nh
+    for c in s['ch']:
+        for k in range(c['t'] // 8, min(nh, (c['t'] + c['d'] + 7) // 8)): H[k] = AP.tok_str(c['c'])
+    for k in range(1, nh):
+        if H[k] is None: H[k] = H[k - 1]
+    first = next((k for k, x in enumerate(H) if x), 0); last = max((k for k, x in enumerate(H) if x), default=nh - 1)
+    first -= first % 2; H = H[first:last + 1]; n = len(H)
+    if n < B: return None
+    root = lambda x: x.split(':')[0] if x else None
+    sim = lambda a, b: sum(root(H[a + i]) == root(H[b + i]) for i in range(B)) / B
+    starts = list(range(0, n - B + 1, 2))
+    def reps(a): return [b for b in starts if abs(b - a) >= B and sim(a, b) >= 0.75]
+    ch0 = max(starts, key=lambda a: (len(reps(a)), -a))
+    occ = sorted([ch0] + reps(ch0)); c1 = occ[0]
+    win = lambda a, L=B: H[a:a + L]
+    out = {'chorus': [win(ch0)]}
+    v0 = c1 - B if c1 - B >= 0 else 0
+    if sim(v0, ch0) < 0.75 and v0 + B <= n: out['verse'] = [win(v0)]
+    if c1 >= 8 and (c1 - 8) >= v0 + B - 8: out['pre'] = [win(c1 - 8, 8)]
+    after = [a for a in starts if a >= (occ[1] + B if len(occ) > 1 else c1 + B) and a + B <= n]
+    if after:
+        far = min(after, key=lambda a: max(sim(a, ch0), sim(a, v0)))
+        if max(sim(far, ch0), sim(far, v0)) < 0.6: out['bridge'] = [win(far)]
+    alt = [a for a in starts if a not in occ and sim(a, ch0) >= 0.5 and a != ch0]
+    if alt: out['chorus'].append(win(alt[0]))
+    return out
+
 ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII']
 def roman(tok, mode):
     d, rest = tok.split(':'); d = int(d); q = rest.split('/')[0]
@@ -599,7 +643,7 @@ def main():
     a = ap.parse_args()
     global OUT, OUT_JS
     if a.out_dir: OUT = os.path.join(a.out_dir, 'style_stats.json'); OUT_JS = os.path.join(a.out_dir, 'style_stats.js')
-    out = {'version': 1, 'note': '사용자 샘플에서 뽑은 통계만 수록(원곡 음표열·코드열 없음, 2곡 이상 공통 항목만).', 'styles': {}}
+    out = {'version': 1, 'note': '사용자 샘플에서 뽑은 통계(2곡 이상 공통 항목)와, style.json에 copy를 켠 레퍼런스 카테고리의 원곡 코드 진행(ref_songs, 곡 이름 없음). 멜로디 음표열은 없다.', 'styles': {}}
     if a.keep and os.path.exists(OUT): out['styles'] = json.load(open(OUT, encoding='utf-8')).get('styles', {})
     only = set(a.only.split(',')) if a.only else None
     flows_raw, alias = collections.defaultdict(list), {}
@@ -618,6 +662,8 @@ def main():
             try:
                 if err: raise ValueError(err)
                 s = tidy_audio(s)
+                kh = (meta.get('key_hint') or {}).get(fn)
+                if kh: s = apply_key_hint(s, kh)
                 if s['bars'] < 4 or len(s['mel']) < 8 or len(s['ch']) < 2: raise ValueError('너무 짧거나 멜로디·코드를 찾지 못함')
                 s['secs'] = segment(s); s['id'] = fn
                 songs.append(s)
@@ -633,7 +679,16 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs, meta)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo', 'minor', 'flat7') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo', 'minor', 'flat7', 'copy') if k in meta}
+        if meta.get('copy'):
+            # 원곡 코드 진행(사용자 지정 레퍼런스, 곡 이름 없이 번호만). 같은 곡의 다른 버전은 하나만
+            seen, refs = set(), []
+            for s in songs:
+                g = GR.get(s['id'], s['id'])
+                if g in seen: continue
+                ph = copy_phrases(s)
+                if ph: seen.add(g); refs.append({'mode': s['mode'], 'tempo': s['tempo'], 'phrases': ph})
+            S['ref_songs'] = refs
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     # 코드 흐름: 이번에 분석한 모든 카테고리의 곡을 통틀어 서로 다른 2곡(같은 곡 버전은 한 곡) 이상에서 나온 것만.
@@ -656,7 +711,7 @@ def main():
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
     with open(OUT_JS, 'w', encoding='utf-8') as f:
-        f.write('/* 생성 파일 — tools/analyze_samples.py 산출물. 손으로 고치지 말 것. 사용자 샘플 카테고리 통계만 수록(원곡 음표열 없음). */\n')
+        f.write('/* 생성 파일 — tools/analyze_samples.py 산출물. 손으로 고치지 말 것. 사용자 샘플 카테고리 통계 + copy 카테고리의 원곡 코드 진행(멜로디 음표열 없음). */\n')
         f.write('var STYLE_STATS=' + json.dumps(out, ensure_ascii=False, separators=(',', ':')).replace('</', '<\\/') + ';\n')
     if a.report:
         open(a.report, 'w', encoding='utf-8').write('\n'.join(reps))

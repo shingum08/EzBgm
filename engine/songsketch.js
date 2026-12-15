@@ -805,6 +805,8 @@ const SongSketch = (() => {
         const allow = opt.mixL === L;
         /* v1.15 기본: 샘플 카테고리는 샘플 비중만큼 샘플 마디 프레이즈를 통째로, 나머지는 교회 화성 규칙(샘플 코드 이동으로 가중) */
         const isLast = L === form.secs.filter(s => MELODIC.has(s.role)).slice(-1)[0].L;
+        /* 원곡 진행(v1.21): 레퍼런스 곡을 골랐으면 그 곡의 이 역할 구간을 그대로 — 빌린 색 정리·색 입히기·종지 고치기를 하지 않는다 */
+        if (opt.refSong) { const hc = copySection(r, opt.refSong, need[L], role); if (hc) { srcL[L] = 'copy'; byL[L] = hc; continue; } }
         /* 명곡 진행 틀(v1.20): 장르 비중만큼 먼저 틀로, 아니면 샘플 프레이즈(샘플 비중), 아니면 교회 화성 규칙 */
         let h = r() < idiomP(G, opt.genre) ? idiomSection(r, need[L], role, opt.mode, G, isLast) : null;
         srcL[L] = h ? 'idiom' : 'style';
@@ -867,7 +869,7 @@ const SongSketch = (() => {
       /* 브리지 끝은 V(반종지) — 다음 후렴 I로 끌려가게(v1.19). 프리코러스 코드를 빌려 쓰는 브리지(같은 글자)도 이 자리에서 고친다.
          빌린 색이 허용된 브리지의 ♭VII 끝(장조 10, 단조 VII 7)은 그대로. 전조 바로 앞이면 전조 V7이 맡는다 */
       const nx = form.secs[form.secs.indexOf(s) + 1];
-      if (opt.harmony === 'color' && s.role === 'bridge' && t.length >= 4 && !(nx && nx.shift)) {
+      if (opt.harmony === 'color' && s.role === 'bridge' && t.length >= 4 && !(nx && nx.shift) && srcL[s.L] !== 'copy') {
         t = t.slice(); const V = opt.mode === 'minor' ? 4 : 7, n = t.length;
         const endOK = t[n - 1].deg === V || (opt.mixL === s.L && t[n - 1].deg === (opt.mode === 'minor' ? 7 : 10));
         if (!endOK) t[n - 2] = t[n - 1] = { deg: V, q: opt.mode === 'minor' ? '7' : 'M', bass: null };
@@ -1344,6 +1346,18 @@ const SongSketch = (() => {
   }
   registerStyles();
 
+  /* 원곡 진행은 기본 코드 방식(color)에서만 — 다채롭게·심플을 고르면 쓰지 않는다 */
+  const hm_ok = (opts, G) => !['stats', 'simple', 'simple7'].includes(opts.harmony || G.harmony);
+  /* 원곡 진행으로 한 섹션 채우기: 역할에 맞는 원곡 구간(없으면 비슷한 역할)을 그대로, 길면 앞부분(프리코러스는 끝부분), 짧으면 되풀이 */
+  function copySection(r, ref, nBars, role) {
+    const P = ref.phrases, alt = { chorus: ['chorus', 'verse'], post: ['chorus'], verse: ['verse', 'chorus'], pre: ['pre', 'verse', 'chorus'], bridge: ['bridge', 'verse', 'chorus'] }[role] || ['verse', 'chorus'];
+    const k = alt.find(x => P[x] && P[x].length); if (!k) return null;
+    const L = P[k], src = L.length > 1 && r() >= 0.75 ? L[1 + Math.floor(r() * (L.length - 1))] : L[0], n = nBars * 2;
+    let t = [];
+    if (k === 'pre' || (role === 'pre' && n < src.length)) t = src.slice(Math.max(0, src.length - n));
+    while (t.length < n) t.push(...src);
+    return t.slice(0, n).map(x => Object.assign(parseTok(x), { idm: 1 }));
+  }
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
     const refKey = typeof opts.ref === 'object' && opts.ref ? 'custom' : (REFS[opts.ref] ? opts.ref : 'kr');
@@ -1358,10 +1372,19 @@ const SongSketch = (() => {
     const hs = (opts.harmSeed === undefined ? seed : opts.harmSeed) >>> 0, ms = (opts.melSeed === undefined ? seed : opts.melSeed) >>> 0;
     const r = mulberry32(seed), rh = mulberry32(hs ^ 0x9e3779b9), rm = mulberry32(ms ^ 0x85ebca6b), ra = mulberry32((seed ^ hs) ^ 0xc2b2ae35), rc = mulberry32(ms ^ 0x27d4eb2f);
     const minorP = SI && SI.minor !== undefined ? SI.minor : G.minor, tRange = SI && SI.tempo ? SI.tempo : G.tempo;
-    const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : (r() < minorP ? 'minor' : 'major');
+    /* 원곡 코드 진행(v1.21, style.json copy): 레퍼런스 카테고리는 코드 시드로 원곡 하나를 골라 섹션마다 그 곡의 진행을 그대로 쓴다.
+       조성·템포도 그 곡을 따른다(문장으로 장·단조를 정했으면 맞는 곡만) */
+    const STc = SI ? STY()[genre] : null, refsC = STc && STc.ref_songs, rmode = r();
+    let refSong = null;
+    if (refsC && refsC.length && opts.copy !== false && hm_ok(opts, G)) {
+      const rr = mulberry32(hs ^ 0x7f4a7c15), pool = refsC.filter(x => !(opts.mode === 'minor' || opts.mode === 'major') || x.mode === opts.mode);
+      if (pool.length && rr() < ((STc.meta || {}).copy || 0)) refSong = pool[Math.floor(rr() * pool.length)];
+    }
+    const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : refSong ? refSong.mode : (rmode < minorP ? 'minor' : 'major');
     const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : Math.floor(r() * 12);
     const keyRef = mode === 'minor' ? mod12(tonic + 3) : tonic;   /* 통계는 나란한조 장조 기준 */
     let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
+    if (refSong && !opts.tempo) tempo = Math.round(refSong.tempo - 3 + (tempo - tRange[0]) / Math.max(1, tRange[1] - tRange[0]) * 6);
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
     const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
     /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
@@ -1375,7 +1398,7 @@ const SongSketch = (() => {
       const g = given[L] || {};
       secSeeds[L] = { h: (g.h === undefined ? (hs ^ hashL(L)) : g.h) >>> 0, m: (g.m === undefined ? (ms ^ hashL(L) ^ 0x5bd1e995) : g.m) >>> 0 };
     }
-    const opt = { mode, genre, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
+    const opt = { mode, genre, refSong, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
@@ -1400,7 +1423,7 @@ const SongSketch = (() => {
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
     const strict = opts.melody !== 'stats';   /* 기본: 코드 구성음 멜로디(규칙). 'stats'면 실측 분포 그대로(경과음·반음 많음) */
     const M = makeMelodyModel(G, strict);
-    const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL, style: SI ? { n: SI.n, weight: SI.weight } : null, harmony: opt.harmony, intro: !!opts.intro };
+    const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL, style: SI ? { n: SI.n, weight: SI.weight } : null, harmony: opt.harmony, intro: !!opts.intro, copyRef: refSong ? refsC.indexOf(refSong) + 1 : 0 };
     song.inst = G.inst ? Object.assign({}, G.inst) : null; song.swing = G.swing || 0; song.reverb = G.reverb; song.group = G.group;
     song.dreamy = !!opts.dreamy;   /* 몽환: 리버브를 늘리고 I·IV에 add9·M7 색을 더 얹는다(규칙) */
     song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.drums;   /* 인트로 드럼: 옵션 > 드럼 있는 장르는 기본 켬 */
