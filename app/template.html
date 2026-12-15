@@ -132,6 +132,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .secbar .info{font-size:14px}.secbar .info b{font-weight:600}.secbar .info small{color:var(--mute);display:block;margin-top:2px}
 .secbar .row{display:flex;flex-wrap:wrap;gap:6px}
 .secbar .hint{font-size:13px;color:var(--mute)}
+.bar.now{border-color:var(--ink);background:linear-gradient(to right,var(--mint) var(--p,0%),color-mix(in srgb,var(--mint) 35%,transparent) var(--p,0%));color:var(--onMint);font-weight:600}
+.bar.now small{color:var(--onMint)}
 .bar small{color:var(--mute);font-size:11px;display:block;font-family:Inter,sans-serif}
 .diag table{width:100%;border-collapse:collapse;font-size:14px}
 .diag th,.diag td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -186,7 +188,7 @@ try{const sv=JSON.parse(localStorage.getItem('songsketch.v1')||'null');if(sv&&ty
 /* ── 재생(engine/playback.js) ── */
 const TRACKS=[['melody','멜로디'],['counter','대선율·화음'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
 const muted={};
-let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null;const locked=new Set();
+let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null,barEls=[],nowBar=-1;const locked=new Set();
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
 const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
@@ -226,6 +228,7 @@ function draw(){
   c.font='500 11px Inter,"Noto Sans KR",sans-serif';c.fillStyle=mute;c.fillText('코드',4,Y0-6+CH/2+6);
   const t16=song?pos()/spb():0;if(t16>0){c.fillStyle=ink;c.fillRect(X(t16),0,2,H)}
   $('#sTime').textContent=fmt(pos())+' / '+fmt(song.bars*16*spb());
+  markBar(t16);
 }
 cv.addEventListener('click',ev=>{if(!song)return;const r=cv.getBoundingClientRect(),x=ev.clientX-r.left,bw=r.width/song.bars,bar=x/bw;
   let sec=song.secs.find(s=>bar>=s.b0&&bar<s.b0+s.n);const from=ev.clientY-r.top<32&&sec?sec.b0:Math.floor(bar);
@@ -240,13 +243,20 @@ for(const[k,l]of TRACKS){const b=document.createElement('button');b.type='button
   b.addEventListener('click',()=>{muted[k]=!muted[k];b.setAttribute('aria-pressed',String(!muted[k]));Playback.setMute(k,muted[k]);draw()});lanes.append(b)}
 
 /* ── 차트·비교 ── */
+/* 코드 차트에 지금 마디(v1.18.3): 칸을 칠하고 칸 안에서 진행만큼 채운다. 재생 중 차트가 화면에 보이면 그 마디를 따라 스크롤 */
+function markBar(t16){
+  const b=t16>0&&song?Math.min(song.bars-1,Math.floor(t16/16)):-1;
+  if(b!==nowBar){if(barEls[nowBar])barEls[nowBar].classList.remove('now');nowBar=b;const el=barEls[b];
+    if(el){el.classList.add('now');if(playing()){const cr=$('#chart').getBoundingClientRect(),r=el.getBoundingClientRect();
+      if(cr.bottom>0&&cr.top<innerHeight&&(r.top<0||r.bottom>innerHeight))el.scrollIntoView({block:'center',behavior:'smooth'})}}}
+  if(barEls[b])barEls[b].style.setProperty('--p',Math.round((t16/16-b)*100)+'%')}
 function renderChart(){
-  const ch=$('#chart');ch.replaceChildren();
+  const ch=$('#chart');ch.replaceChildren();barEls=[];nowBar=-1;
   for(const s of song.secs){const row=document.createElement('div');row.className='sec'+(sel&&s.L===sel?' sel':sel&&!song.secSeeds[sel]?'':'');const b=document.createElement('b');b.textContent=(locked.has(s.L)?'🔒 ':'')+s.label+' · '+s.n+'마디'+(s.shift?' ↑'+s.shift:'');b.style.background='var(--r-'+s.role+')';if(s.role==='chorus')b.style.color='#0b2a1a';
     b.tabIndex=0;b.setAttribute('role','button');b.addEventListener('click',()=>pickSec(s));b.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pickSec(s)}});
     const bars=document.createElement('div');bars.className='bars';
     for(let k=0;k<s.n;k++){const bt=(s.b0+k)*16,cs=song.chords.filter(c=>c.t<bt+16&&c.t+c.d>bt);const d=document.createElement('div');d.className='bar';
-      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));d.addEventListener('click',()=>pickSec(s,s.b0+k));bars.append(d)}
+      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));d.addEventListener('click',()=>pickSec(s,s.b0+k));barEls[s.b0+k]=d;bars.append(d)}
     row.append(b,bars);ch.append(row)}
   const dg=song.diag,ref=dg.ref,tb=$('#diag');tb.replaceChildren();
   const npbRef=ref.notesPerBar[('B_'+(G[song.genre].rhyT))]||ref.notesPerBar.B_mid;
