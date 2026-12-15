@@ -565,7 +565,7 @@ const SongSketch = (() => {
   };
   /* 장르별 명곡 진행 틀 비중(섹션마다 이 확률로 틀로 채운다, 규칙) — 어두운·루프·드론·팡파르 화성은 쓰지 않는다 */
   function idiomP(G, genre) {
-    const P = { ballad: 0.5, emotional: 0.45, pop: 0.4, citypop: 0.4, rpg: 0.4, newage: 0.35, docu: 0.35, lofi: 0.35, menu: 0.3, hiphop: 0.3, corporate: 0.3, vlog: 0.25, anthem: 0.2, casual: 0.15, rock: 0.2, cinematic: 0.15 };
+    const P = { tender: 0.1, ballad: 0.5, emotional: 0.45, pop: 0.4, citypop: 0.4, rpg: 0.4, newage: 0.35, docu: 0.35, lofi: 0.35, menu: 0.3, hiphop: 0.3, corporate: 0.3, vlog: 0.25, anthem: 0.2, casual: 0.15, rock: 0.2, cinematic: 0.15 };
     if (P[genre] !== undefined) return P[genre];
     return ['dark', 'loop', 'drone', 'fanfare'].includes(G.harm) ? 0 : 0.25;   /* 그 밖의 샘플 카테고리(서정·추억·모험…): 샘플 색을 지키며 4곡에 1곡꼴 섹션 */
   }
