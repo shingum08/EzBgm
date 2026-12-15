@@ -102,6 +102,7 @@ button,select,input,textarea{font:inherit;color:inherit}
       <div class="ttl"><h2 id="sTitle">—</h2><div class="meta" id="sMeta">곡을 만들면 여기에 나타납니다.</div></div>
       <div class="time" id="sTime">0:00 / 0:00</div>
       <div class="acts">
+        <button class="btn primary" id="newSong" style="font-size:15px;padding:0 16px" disabled title="지금 카테고리·설정 그대로 새 곡을 만들고 바로 재생">▶ 새 곡</button>
         <button class="btn" id="reMel" disabled title="형식과 코드는 두고 멜로디만 새로">멜로디만 다시</button>
         <button class="btn" id="reHarm" disabled title="형식은 두고 코드와 멜로디를 새로">코드부터 다시</button>
         <button class="btn" id="mp3Btn" disabled title="지금 켜 둔 트랙을 MP3(192kbps)로">MP3 받기</button>
@@ -2053,7 +2054,7 @@ function build(p,keep){
   $('#sTitle').textContent=song.title;
   $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
-  for(const b of ['#playBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=exporting&&/mp3|midi|xml/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=false;
+  for(const b of ['#playBtn','#newSong','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=exporting&&/mp3|midi|xml/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=false;
   if(sel&&!song.secSeeds[sel])sel=null;renderChart();showSec();draw();
   $('#status').textContent='';
   try{localStorage.setItem('songsketch.v1',JSON.stringify({prompt:p.prompt}))}catch(_){}
@@ -2083,6 +2084,8 @@ $('#secMel').addEventListener('click',()=>{if(!sel)return;const sd=allSeeds();sd
 $('#secKeep').addEventListener('click',()=>{if(!sel)return;const sd=allSeeds();for(const L in sd)if(L!==sel&&!locked.has(L))sd[L]={h:rnd(),m:rnd()};rebuildSecs(sd,'이 섹션'+(locked.size?'과 고정한 섹션':'')+'만 남기고 나머지를 새로 만들었습니다.')});
 $('#secLock').addEventListener('click',()=>{if(!sel)return;locked.has(sel)?locked.delete(sel):locked.add(sel);showSec();renderChart()});
 $('#secOff').addEventListener('click',()=>{sel=null;showSec();renderChart()});
+/* ▶ 새 곡: 지금 카테고리·옵션 그대로 시드만 새로 → 바로 재생(휴대폰에서 위로 올라가 다시 고르지 않아도) */
+$('#newSong').addEventListener('click',()=>{if(!params)return;const p=Object.assign({},params,{seed:rnd()});delete p.harmSeed;delete p.melSeed;delete p.secSeeds;build(p);if(song){$('#status').textContent=song.genreName+' 새 곡';play(0)}});
 /* 위쪽 ‘코드부터 다시’·‘멜로디만 다시’: 고정한 섹션은 그대로 */
 $('#reMel').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L].m=rnd();build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:rnd(),secSeeds:sd}),true);showSec()});
 $('#reHarm').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L]={h:rnd(),m:rnd()};build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd}),true);showSec()});
