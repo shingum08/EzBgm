@@ -374,7 +374,7 @@ const SongSketch = (() => {
     return pool.length >= 3 ? pool : MONEY[mode];
   }
   function simpleHalves(r, loop, nHalf) {
-    const span = pickW(r, [[2, 5], [1, 1]]);   /* 대개 코드 하나에 1마디, 가끔 반마디 */
+    const span = pickW(r, [[2, 6], [4, 1]]);   /* 코드 하나에 1마디, 가끔 2마디(v1.15: 반마디 없음) */
     const out = []; const tk = loop.split(' ');
     while (out.length < nHalf) for (const t of tk) for (let k = 0; k < span && out.length < nHalf; k++) out.push(t);
     return out;
@@ -405,19 +405,19 @@ const SongSketch = (() => {
     if (q === 'aug' && n && ((d === 7 && n.deg === 0) || (d === 0 && [5, 9].includes(n.deg)) || to === 5)) return true;   /* V+ → I, I+ → IV·vi */
     /* 장조의 빌린 화음(iv·♭VI·♭VII): 섹션 끝 2마디(마무리 자리)에서만 — 곡 중간에 갑자기 어두워지지 않게 */
     if (late && d === 5 && ['m', 'm7', 'm6'].includes(q) && n && [0, 7].includes(n.deg)) return true;   /* 빌린 iv → I·V */
-    if (late && d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI */
+    if (late && d === 10 && ['M', 'M7', '7', 'add9'].includes(q) && n && [0, 5, 8, 7].includes(n.deg)) return true;   /* ♭VII → I·IV·♭VI·V(Journey's End C → A) */
     if (late && d === 8 && ['M', 'M7', 'add9'].includes(q) && n && [10, 7, 0].includes(n.deg)) return true;   /* ♭VI → ♭VII·V·I */
     if (mode === 'minor' && d === 4 && ['M', '7', 'aug'].includes(q) && n && n.deg === 9) return true;   /* 단조 V(7) → i */
     if (mode === 'minor' && d === 10 && ['M', 'M7'].includes(q) && n && n.deg === 9) return true;   /* 단조 ♭II(나폴리·프리지아) → i — 보스·던전 샘플에 흔하다 */
     return false;
   }
-  function fixChromatic(halves, mode) {
+  function fixChromatic(halves, mode, anyPos = false) {
     const out = halves.map(c => Object.assign({}, c));
     for (let i = 0; i < out.length; i++) {
       const c = out[i]; let j = i + 1; while (j < out.length && tokStr(out[j]) === tokStr(c)) j++;
       const n = out[j] || out[0];
       if (c.bass !== null && c.bass !== undefined && !(Q[c.q] || Q.M).map(x => mod12(x)).includes(mod12(c.bass)) && ![0, 2, 4, 5, 7, 9, 11].includes(mod12(c.deg + c.bass))) c.bass = null;
-      if (chordOK(c, n, mode, mode === 'minor' || i >= out.length - 4)) continue;
+      if (chordOK(c, n, mode, anyPos || mode === 'minor' || i >= out.length - 4)) continue;
       const r7 = (Q[c.q] || Q.M).length >= 4, rep7 = simplifyChord(Object.assign({}, c, { q: c.q }), n, mode, out[i - 1], false);
       const nc = { deg: rep7.deg, q: rep7.q === '7' ? '7' : (r7 ? SIMPLE7[rep7.deg] : SIMPLE[rep7.deg]), bass: null };
       for (let k = i; k < j; k++) out[k] = nc;
@@ -445,6 +445,143 @@ const SongSketch = (() => {
     }
     if (mode === 'minor') out = out.map((c, i) => c.deg === 4 && out[i + 1] && out[i + 1].deg === 9 && c.q === 'm' && r() < 0.5 ? { deg: 4, q: '7', bass: null } : c);   /* 단조: v → V7 → i */
     return out;
+  }
+  /* ── 교회 화성(v1.15 기본 '컬러', 규칙): 게임 OST·감성 음악의 코드 진행 뼈대 ──
+     사용자 피드백("좋은 진행을 해 놓고 갑자기 저 코드로", "후렴엔 마디마다 코드 2개") + Journey's End 악보(I–vi–IV–iii–♭VII–V, 마디당 한 코드):
+     ① 기능 흐름 으뜸(I·vi·iii) → 버금딸림(IV·ii) → 딸림(V) → 으뜸. 근음 진행은 4도 위·3도 아래·2도 위아래 위주(FUNC_NEXT 가중).
+     ② 화성 리듬은 마디 단위(빠르기에 따라 2마디), 종지 앞에서만 반마디. ③ 프레이즈 끝은 정격(V–I)·변격(IV–I)·반종지(–V)·거짓(V–vi).
+     ④ 조 밖 코드는 ♭VII→V(감성 카테고리)만 규칙으로 넣고, 무작위 장식(부속7·경과 dim·aug)은 넣지 않는다.
+     샘플 카테고리는 샘플의 4·8마디 프레이즈(2곡 이상 공통)를 통째로 쓰고, 아니면 위 규칙에 샘플 코드 이동 비율로 가중한다. */
+  const FUNC_NEXT = {
+    major: { 0: [[5, 3], [9, 3], [7, 2], [2, 1.5], [4, 1]], 2: [[7, 5], [5, 1], [4, 0.5]], 4: [[9, 4], [5, 3]], 5: [[7, 4], [0, 2], [2, 1.5], [4, 1], [9, 0.5]],
+      7: [[0, 5], [9, 2], [5, 0.5], [4, 0.5]], 9: [[5, 3], [2, 3], [4, 1.5], [7, 1.5]] },
+    minor: { 9: [[2, 3], [5, 3], [7, 2], [4, 2], [0, 1.5]], 2: [[4, 4], [7, 2], [9, 1.5], [0, 1]], 5: [[7, 4], [2, 2], [0, 1], [4, 1.5]], 7: [[0, 3], [9, 3], [5, 1]],
+      0: [[5, 3], [2, 2], [7, 1]], 4: [[9, 5], [5, 2]] }
+  };
+  const TRIQ = { major: { 0: 'M', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 9: 'm' }, minor: { 9: 'm', 2: 'm', 4: 'm', 5: 'M', 7: 'M', 0: 'M' } };
+  /* 샘플 코드 이동 비율로 규칙 가중을 기울인다(규칙에 없는 이동은 여전히 0) */
+  function funcTable(mode, sty) {
+    const T = {}, base = FUNC_NEXT[mode];
+    const cnt = {}, tot = {};
+    for (const [a, b, n] of (sty && sty.chord_bigram) || []) { const x = +a.split(':')[0], y = +b.split(':')[0]; if (x === y) continue; cnt[x + '>' + y] = (cnt[x + '>' + y] || 0) + n; tot[x] = (tot[x] || 0) + n; }
+    for (const a in base) T[a] = base[a].map(([b, w]) => [b, w * (tot[a] ? 0.5 + 4 * (cnt[a + '>' + b] || 0) / tot[a] : 1)]);
+    return T;
+  }
+  /* 칸마다 허용 집합(cons)을 지키며 전이 가중대로 코드를 뽑는다(뒤에서부터 도달 가능성을 계산해 막다른 길을 피한다) */
+  function chainCons(r, cons, T, prev) {
+    const S = Object.keys(T).map(Number), n = cons.length, w = (a, b) => { const e = (T[a] || []).find(x => x[0] === b); return e ? e[1] : 0; };
+    const ok = (i, s) => !cons[i] || cons[i].includes(s);
+    const beta = Array.from({ length: n }, () => ({}));
+    for (const s of S) beta[n - 1][s] = ok(n - 1, s) ? 1 : 0;
+    for (let i = n - 2; i >= 0; i--) for (const s of S) { let t = 0; if (ok(i, s)) for (const x of S) t += w(s, x) * beta[i + 1][x]; beta[i][s] = t; }
+    const c0 = S.map(s => [s, beta[0][s] * (prev === undefined || prev === null ? 1 : (w(prev, s) || 0.15))]).filter(x => x[1] > 0);
+    if (!c0.length) return null;
+    let cur = pickW(r, c0); const seq = [cur];
+    /* 두 칸 전 코드로 바로 돌아가는 왕복(I–V–I–V)은 ×0.25 — 진행이 제자리걸음하지 않게 */
+    for (let i = 1; i < n; i++) { const c = S.map(x => [x, w(cur, x) * beta[i][x] * (i >= 2 && x === seq[i - 2] && !(cons[i] && cons[i].length === 1) ? 0.25 : 1)]).filter(x => x[1] > 0); if (!c.length) return null; cur = pickW(r, c); seq.push(cur); }
+    return seq;
+  }
+  /* 4마디 프레이즈의 화성 리듬(마디 수): 느린 곡·앰비언트는 2마디짜리가 많다. 마지막 칸이 반마디 둘이면 종지 앞 가속 */
+  function phraseRhythm(r, bars, G) {
+    if (bars <= 2) return bars === 2 ? pickW(r, [[[1, 1], 3], [[2], 1]]) : [1];
+    const slow = G.harm === 'airy' || G.harm === 'drone' || G.tempo[1] < 90, fast = G.tempo[0] > 125;
+    const T = [[[1, 1, 1, 1], slow ? 3 : 6], [[2, 1, 1], slow ? 3 : fast ? 3 : 2], [[2, 2], slow ? 4 : fast ? 3 : 1], [[1, 1, 1, 0.5, 0.5], slow ? 0.5 : 1.5]];
+    const t = pickW(r, T); const tot = t.reduce((a, b) => a + b, 0);
+    return bars === 4 ? t : t.map(x => x * bars / tot);
+  }
+  function churchSection(r, nBars, role, mode, G, sty, last) {
+    const T = funcTable(mode, sty), I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, IV = mode === 'minor' ? 2 : 5, vi = mode === 'minor' ? 5 : 9;
+    const starts = role === 'chorus' ? (mode === 'minor' ? [9, 5, 2] : [0, 5, 9]) : role === 'pre' ? (mode === 'minor' ? [2, 5] : [5, 2, 9]) : role === 'bridge' ? (mode === 'minor' ? [5, 2, 0] : [9, 5, 2]) : [I];
+    /* 섹션 끝 종지: 후렴·마지막 섹션은 정격(V–I, 20% 변격 IV–I), 벌스·프리코러스는 반종지(–V) 60%, 브리지는 반종지 */
+    const endKind = role === 'chorus' || last ? (r() < 0.8 ? 'auth' : 'plagal') : role === 'bridge' ? 'half' : (r() < 0.6 ? 'half' : 'auth');
+    const phrases = []; for (let b = 0; b < nBars; b += 4) phrases.push(Math.min(4, nBars - b));
+    const plan = [];   /* 칸: [마디 수, 프레이즈 번호] */
+    const rhy = phrases.map(n => phraseRhythm(r, n, G));
+    rhy.forEach((t, k) => t.forEach(d => plan.push([d, k])));
+    const cons = plan.map(() => null);
+    const firstOf = k => plan.findIndex(x => x[1] === k), lastOf = k => plan.length - 1 - [...plan].reverse().findIndex(x => x[1] === k);
+    cons[0] = starts;
+    const n = plan.length;
+    if (endKind === 'half') cons[n - 1] = [V];
+    else { cons[n - 1] = [I]; if (n >= 2) cons[n - 2] = endKind === 'plagal' ? [IV] : [V]; }
+    /* 가운데 프레이즈 끝(8마디 섹션의 4마디째): 반종지·거짓 쪽으로(V·vi·IV) */
+    for (let k = 0; k < phrases.length - 1; k++) if (r() < 0.7) cons[lastOf(k)] = [V, vi, IV];
+    let seq = chainCons(r, cons, T) || chainCons(r, plan.map((_, i) => i === 0 ? null : cons[i]), T) || plan.map((_, i) => [I, IV, V, I][i % 4]);
+    /* 8마디 섹션은 둘째 4마디가 첫 4마디를 되풀이하고 끝만 바뀌는 경우가 많다(A A') */
+    if (phrases.length >= 2 && phrases[0] === 4 && phrases[1] === 4 && r() < 0.45) {
+      const a0 = firstOf(0), a1 = lastOf(0), b0 = firstOf(1), b1 = lastOf(1);
+      if (b1 - b0 === a1 - a0) {
+        const c2 = cons.slice(); for (let i = 0; i <= a1 - a0 - 2; i++) c2[b0 + i] = [seq[a0 + i]];
+        const again = chainCons(r, c2, T); if (again) seq = again;
+      }
+    }
+    /* ♭VII → V(감성 카테고리, 장조): 반종지 바로 앞 버금딸림 자리를 ♭VII로(Journey's End의 C → A) */
+    const out = [];
+    plan.forEach(([d], i) => {
+      let deg = seq[i], q = TRIQ[mode][deg];
+      if (mode === 'minor' && deg === 4 && (seq[i + 1] === 9 || i === plan.length - 1 || plan[i + 1][1] !== plan[i][1])) q = '7';   /* 단조 V: i 앞·프레이즈 끝(반종지)은 화성단음계 V7 */
+      if (mode === 'major' && seq[i + 1] === 7 && [5, 2, 4].includes(deg) && (G.group === 'game' || G.group === 'mood') && r() < 0.2) { deg = 10; q = 'M'; }
+      const h = Math.round(d * 2); for (let k = 0; k < h; k++) out.push({ deg, q, bass: null });
+    });
+    while (out.length < nBars * 2) out.push(out[out.length - 1]);
+    return out.slice(0, nBars * 2);
+  }
+  /* 샘플 코드 흐름(코드 순서 4~6개, 서로 다른 2곡 이상 공통)으로 섹션을 채운다.
+     화성 리듬(규칙): 8마디 프레이즈는 4개 2·2·2·2 / 5개 2·2·2·1·1 / 6개 2·2·1·1·1·1(Journey's End 형태), 4마디는 4개 1·1·1·1 / 5개 1·1·1·½·½.
+     이어 붙일 때 앞 흐름의 끝 코드 → 다음 흐름의 첫 코드가 기능 흐름(FUNC_NEXT)에 맞는 것을 고르고, 섹션 끝 흐름은 종지(끝 코드 I·V)가 맞는 것을 4배로 */
+  const FLOW_RHY = { 8: { 4: [2, 2, 2, 2], 5: [2, 2, 2, 1, 1], 6: [2, 2, 1, 1, 1, 1] }, 4: { 4: [1, 1, 1, 1], 5: [1, 1, 1, 0.5, 0.5] } };
+  function styleSection(r, nBars, role, mode, G, sty, last) {
+    const FL = ((sty.chord_flows || {})[mode] || []).map(([p, n]) => [p.split(' '), n]);
+    if (FL.length < 3) return null;
+    const T = funcTable(mode, sty), I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, IV = mode === 'minor' ? 2 : 5;
+    const endKind = role === 'chorus' || last ? 'auth' : role === 'bridge' ? 'half' : (r() < 0.5 ? 'half' : 'auth');
+    const starts = role === 'chorus' ? (mode === 'minor' ? [9, 5, 2] : [0, 5, 9]) : (mode === 'minor' ? [9, 5] : [0, 9]);
+    const slow = G.harm === 'airy' || G.harm === 'drone' || G.tempo[1] < 100;
+    const tw = (a, b) => a === b ? 0.3 : ((T[a] || []).find(x => x[0] === b) || [0, 0.08])[1];
+    const out = []; let prev = null, first = null, b = 0;
+    while (b < nBars) {
+      const left = nBars - b, pl = left >= 8 && (slow || r() < 0.5) ? 8 : Math.min(4, left), fin = b + pl >= nBars;
+      const ok = FL.filter(([p]) => FLOW_RHY[pl === 8 ? 8 : 4][p.length]);
+      if (!ok.length) return null;
+      let f;
+      if (first && first[1] === pl && !fin && r() < 0.4) f = first[0];   /* 같은 흐름 되풀이(A A') */
+      else {
+        f = pickW(r, ok.map(([p, n]) => {
+          const d0 = parseTok(p[0]).deg, dl = parseTok(p[p.length - 1]).deg;
+          let w = n * (prev === null ? (starts.includes(d0) ? 3 : 0.5) : tw(prev, d0));
+          if (fin) w *= (endKind === 'half' ? dl === V : dl === I) ? 8 : (dl === I || dl === V ? 0.5 : 0.02);   /* 섹션 끝은 거의 늘 I·V로 */
+          return [p, w];
+        }));
+        if (!first) first = [f, pl];
+      }
+      const rhy = (FLOW_RHY[pl === 8 ? 8 : 4][f.length]).map(x => x * pl / (pl === 8 ? 8 : 4));
+      f.forEach((t, i) => { const c = parseTok(t), h = Math.max(1, Math.round(rhy[i] * 2)); for (let k = 0; k < h; k++) out.push(c); });
+      prev = parseTok(f[f.length - 1]).deg; b += pl;
+    }
+    return out.slice(0, nBars * 2);
+  }
+  /* 3화음 → 카테고리 색: 샘플 카테고리는 샘플에서 그 도수가 실제로 울린 성질 비율(quality_by_deg), 아니면 COLOR 팔레트. 섹션 안 같은 화음은 같은 색 */
+  function colorTriads(r, halves, harm, mode, sty) {
+    const pal = harm === 'jazzy' || harm === 'airy' ? COLOR.jazzy : harm === 'dark' || harm === 'rock' || harm === 'loop' ? COLOR.dark : COLOR.plain;
+    const QD = sty && sty.quality_by_deg, pick = {};
+    return halves.map(c => {
+      if (c.bass || !['M', 'm'].includes(c.q)) return c;
+      const k = c.deg + c.q;
+      if (!pick[k]) {
+        let opts = null;
+        if (QD && QD[c.deg]) opts = Object.entries(QD[c.deg]).filter(([q]) => (c.q === 'M' ? ['M', 'M7', 'add9', '6'] : ['m', 'm7']).includes(q));
+        if (!opts || !opts.length) opts = SIMPLE[c.deg] === c.q && pal[c.deg] ? pal[c.deg] : [[c.q, 1]];
+        pick[k] = pickW(r, opts);
+      }
+      return { deg: c.deg, q: pick[k], bass: null };
+    }).map((c, i, a) => {
+      /* sus4는 3음으로 풀어야 한다(4→3 해결): 같은 코드가 이어지는 마지막 반마디, 혼자인 반마디는 V7(또는 3화음)로 */
+      if (!['sus4', '7sus4'].includes(c.q)) return c;
+      const nx = a[i + 1], pv = a[i - 1], same = x => x && x.deg === c.deg && x.q === c.q;
+      if (same(nx)) return c;
+      if (!same(pv)) return { deg: c.deg, q: c.deg === 7 || c.deg === 4 ? '7' : 'M', bass: null };
+      return { deg: c.deg, q: c.q === '7sus4' || c.deg === 7 ? '7' : 'M', bass: null };
+    });
   }
   function transformProg(r, toks, harm) {
     let t = toks.map(parseTok);
@@ -543,6 +680,17 @@ const SongSketch = (() => {
       let toks = null;
       /* 샘플이 적어(진행 목록 없음) 코드 이동 통계만 있는 샘플 카테고리: 샘플 비중만큼 그 샘플의 코드 이동으로 진행을 만든다 */
       const sty = opt.style && STY()[opt.style.id], simple = opt.harmony !== 'stats';
+      if (opt.harmony === 'color') {
+        /* v1.15 기본: 샘플 카테고리는 샘플 비중만큼 샘플 마디 프레이즈를 통째로, 나머지는 교회 화성 규칙(샘플 코드 이동으로 가중) */
+        const isLast = L === form.secs.filter(s => MELODIC.has(s.role)).slice(-1)[0].L;
+        let h = sty && r() < opt.style.w ? styleSection(r, need[L], role, opt.mode, G, sty, isLast) : null;
+        srcL[L] = h ? 'style' : 'church';
+        if (!h) h = churchSection(r, need[L], role, opt.mode, G, sty, isLast);
+        h = colorTriads(r, h, G.harm, opt.mode, sty);
+        if (opt.dreamy) h = h.map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : c);
+        byL[L] = fixChromatic(h, opt.mode, srcL[L] === 'style');
+        continue;
+      }
       /* 샘플 카테고리: 샘플 비중만큼 샘플에서 — 2곡 이상 공통 진행이 이 역할(조성)에 있으면 그 진행, 없으면 샘플 코드 이동(마르코프) */
       if (sty && r() < opt.style.w) {
         const okP = p => { const tk = p.split(' '); return opt.mode === 'minor' ? tk.includes('9:m') || tk.includes('9:m7') : tk.some(x => x.startsWith('0:')); };

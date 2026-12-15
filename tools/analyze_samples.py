@@ -75,19 +75,72 @@ def load_audio(path, max_sec=240):
     finally:
         os.remove(tmp)
     notes = [(float(s), float(e), int(p), int(127 * min(1.0, float(a)))) for s, e, p, a, *_ in ev]
-    tempo, bt = librosa.beat.beat_track(y=y, sr=sr, units='time')
-    tempo = float(np.atleast_1d(tempo)[0])
-    while tempo > 170: tempo /= 2
-    while tempo < 60: tempo *= 2
+    _, bt = librosa.beat.beat_track(y=y, sr=sr, units='time')
     beats = list(bt)
     if len(beats) < 16: raise ValueError('박을 찾지 못했습니다')
-    # 마디 첫 박 위상: 낮은 음역 에너지가 가장 큰 위상(0~3)
-    S = np.abs(librosa.stft(y, n_fft=2048, hop_length=512)); low = S[:int(2048 * 200 / sr)].sum(0)
-    fr = librosa.time_to_frames(beats, sr=sr, hop_length=512).clip(0, len(low) - 1)
-    phase = int(np.argmax([low[fr[k::4]].mean() for k in range(4)]))
-    beats = beats[phase:]
-    chroma = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=512)
-    return [{'name': 'audio', 'prog': 0, 'notes': notes}], beats, tempo, (chroma, sr, 512)
+    tempo = 60 / float(np.median(np.diff(bt)))
+    # 크로마 두 가지: 전체(화음) · 베이스 음역 C1~B3(근음) — v5
+    C = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=512)
+    Cb = librosa.feature.chroma_cqt(y=y, sr=sr, hop_length=512, fmin=librosa.note_to_hz('C1'), n_octaves=3)
+    n = min(C.shape[1], Cb.shape[1]); C, Cb = C[:, :n], Cb[:, :n]   # 두 크로마의 프레임 수가 하나 다를 때가 있다
+    ft = librosa.frames_to_time(np.arange(n), sr=sr, hop_length=512)
+    return [{'name': 'audio', 'prog': 0, 'notes': notes}], beats, tempo, {'C': C, 'Cb': Cb, 'ft': ft}
+
+# ═══════════ 오디오 박·마디 (v5) ═══════════
+# Journey's End(사용자 악보 26마디)에서 확인: 박 추적이 진짜 박의 1.5배(82 → 123BPM)로 잡히는 곡이 있다(셋잇단 반주).
+# 4박 마디로 자르면 코드가 1.5마디마다 바뀌는 것처럼 보이고, 마디 경계에 두 코드가 섞인 가짜 반마디 코드가 생겼다.
+def _seg(F, X, t0, t1):
+    import numpy as np
+    sl = (F['ft'] >= t0) & (F['ft'] < t1)
+    return X[:, sl].mean(1) if sl.any() else np.zeros(12)
+def _beat_nov(F, beats):
+    import numpy as np
+    Cs = np.stack([_seg(F, F['C'], a, b) for a, b in zip(beats, beats[1:])], 1)
+    Cn = Cs / (np.linalg.norm(Cs, axis=0) + 1e-9)
+    return np.r_[0, 1 - np.sum(Cn[:, 1:] * Cn[:, :-1], axis=0)]
+def _conc(nov, P):
+    return max(nov[p::P].mean() for p in range(P)) / (nov.mean() + 1e-9)
+def regrid(beats, f):
+    import numpy as np
+    return list(np.interp(np.arange(0, len(beats) - 1, f), np.arange(len(beats)), beats))
+def two_thirds(F, beats):
+    """화성 변화가 4·8박이 아니라 6박 주기로 몰리면 박을 1.5배로 넓힌다(진짜 4/4 한 마디 = 추적 박 6개).
+    중점 8개 버전에서 맞춘 문턱 0.08: Journey's End +0.17, 아리안오브 +0.21·+0.16 / 로아룬 −0.39·−0.69, 별빛 등대 −0.16·−0.08·−0.08"""
+    nov = _beat_nov(F, beats)
+    return _conc(nov, 6) - max(_conc(nov, 4), _conc(nov, 8)) > 0.08
+def bar_grid(F, beats, win=16, lam=0.6):
+    """마디 첫 박: 16박 구간마다 화성 변화가 가장 몰리는 위상(0~3)을 고르고 위상 바꿈에 벌점을 주는 동적 계획법
+    (박 추적이 중간에 한 박 밀려도 따라간다). 마디마다 4박을 고르게 나눈 박 목록을 돌려준다"""
+    import numpy as np
+    nov = _beat_nov(F, beats); nw = max(1, len(nov) // win)
+    S = np.array([[(lambda v: v.mean() if len(v) else 0)(nov[w * win + p:(w + 1) * win:4]) for p in range(4)] for w in range(nw)])
+    S = S / (S.mean() + 1e-9); best = S[0].copy(); back = []
+    for w in range(1, nw):
+        b2 = []; nb = np.zeros(4)
+        for p in range(4):
+            cand = [best[q] - (0 if q == p else lam) for q in range(4)]; q = int(np.argmax(cand)); b2.append(q); nb[p] = cand[q] + S[w][p]
+        back.append(b2); best = nb
+    ph = [int(np.argmax(best))]
+    for b2 in reversed(back): ph.append(b2[ph[-1]])
+    ph = ph[::-1]; D = []
+    for w in range(nw):
+        for k in range(w * win, min(len(beats), (w + 1) * win)):
+            if (k - ph[w]) % 4 == 0 and (not D or k - D[-1] >= 3): D.append(k)
+    D = [beats[k] for k in D]
+    return [a + (b - a) * j / 4 for a, b in zip(D, D[1:]) for j in range(4)] + D[-1:]
+AUDIO_PEN = {'M': 0, 'm': 0, '7': .07, 'M7': .07, 'm7': .06, 'sus4': .09, 'dim': .12}
+def fit_audio(ch, bass, wb=0.25):
+    """크로마 틀 맞추기 + 베이스 음역 크로마의 근음 가산(멜로디 음이 근음을 끌고 가던 것 — C#m7 대신 Bm)"""
+    import numpy as np
+    n = np.linalg.norm(ch)
+    if n < 1e-9: return None
+    ch = ch / n; bass = bass / (bass.max() + 1e-9); best = None
+    for r in range(12):
+        for q, iv in TEMPL.items():
+            t = np.zeros(12); t[[(r + i) % 12 for i in iv]] = 1; t[r] += .3; t /= np.linalg.norm(t)
+            sc = ch @ t - AUDIO_PEN[q] + wb * bass[r]
+            if best is None or sc > best[0]: best = (sc, r, q)
+    return best
 
 # ═══════════ 시간 → 16분음표 격자 ═══════════
 def make_grid(beats):
@@ -201,6 +254,7 @@ def match_chord(h, bass_pc=None):
 def analyze_song(path, tempo_hint=None, max_sec=240, mel_jump=1.2):
     ext = os.path.splitext(path)[1].lower()
     tracks, beats, tempo, chroma = load_midi(path) if ext in MIDI_EXT else load_score(path) if ext in SCORE_EXT else load_audio(path, max_sec)
+    if chroma is not None and two_thirds(chroma, beats): beats = regrid(beats, 1.5); tempo /= 1.5
     t16 = make_grid(beats)
     if chroma is not None and tempo >= 110:
         # 두 배 빠르기 오검출: 멜로디 음 간격 중앙값이 4분음표 이상이면(느린 곡을 8분음표 박으로 잡은 것) 박을 하나 건너 쓴다
@@ -215,6 +269,10 @@ def analyze_song(path, tempo_hint=None, max_sec=240, mel_jump=1.2):
         if k == 0.5: beats = beats[::2]
         elif k == 2: bb = list(beats); beats = [x for a2, b2 in zip(bb, bb[1:]) for x in (a2, (a2 + b2) / 2)] + bb[-1:]
         tempo *= k; t16 = make_grid(beats)
+    if chroma is not None:
+        while tempo > 170: tempo /= 2
+        while tempo < 60: tempo *= 2
+        beats = bar_grid(chroma, beats); t16 = make_grid(beats)   # 마디마다 정확히 4박 — 이후 16칸 = 한 마디
     mel_tr, acc = pick_melody(tracks, beats) if chroma is None else (None, tracks)
     allnotes = [n for t in tracks for n in t['notes']]
     mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else (skyline(allnotes, t16, lo=58) if chroma is None else clean_octaves(track_melody(allnotes, t16, w_jump=mel_jump)))
@@ -229,9 +287,20 @@ def analyze_song(path, tempo_hint=None, max_sec=240, mel_jump=1.2):
     acc_notes = [(t16(s), t16(e), p, v) for t in acc for s, e, p, v in t['notes']] if acc else []
     mel_w = [(m['t'], m['t'] + m['d'], m['p'], m['v']) for m in mel_raw]
     if chroma is not None:
-        import numpy as np, librosa
-        C, sr, hop = chroma; ft = librosa.frames_to_time(np.arange(C.shape[1]), sr=sr, hop_length=hop)
-    for h0 in range(0, nb * 16, 8):
+        # 오디오(v5): 마디마다 코드 하나. 두 반마디의 근음이 다르고 맞춤 점수가 0.06 넘게 좋을 때만 반마디로 나눈다
+        for b in range(len(beats) // 4):
+            a, z = beats[4 * b], beats[min(len(beats) - 1, 4 * b + 4)]; m = (a + z) / 2
+            if z <= a: break
+            W = fit_audio(_seg(chroma, chroma['C'], a, z), _seg(chroma, chroma['Cb'], a, z))
+            if W is None: continue
+            H1 = fit_audio(_seg(chroma, chroma['C'], a, m), _seg(chroma, chroma['Cb'], a, m)); H2 = fit_audio(_seg(chroma, chroma['C'], m, z), _seg(chroma, chroma['Cb'], m, z))
+            parts = [(0, 8, H1), (8, 8, H2)] if H1 and H2 and H1[1] != H2[1] and (H1[0] + H2[0]) / 2 - W[0] > 0.06 else [(0, 16, W)]
+            for off, d, (_, r, q) in parts:
+                c = {'deg': (r - ref) % 12, 'q': q, 'bass': None}
+                if ch and AP.tok_str(ch[-1]['c']) == AP.tok_str(c): ch[-1]['d'] += d
+                else: ch.append({'t': 16 * b + off, 'd': d, 'c': c})
+        nb = max(1, len(beats) // 4)
+    for h0 in (range(0, nb * 16, 8) if chroma is None else ()):
         h = [0.0] * 12; low = None
         if chroma is not None:
             a = beats[0] + 0; i0, i1 = h0 // 4, h0 // 4 + 2
@@ -258,7 +327,7 @@ def analyze_song(path, tempo_hint=None, max_sec=240, mel_jump=1.2):
     return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline' if chroma is None else 'audio'), 'vel': mel_raw}
 
 # ═══════════ 곡 분석 캐시 (같은 파일은 다시 분석하지 않는다) ═══════════
-ANALYZER_VER = 4   # 4: 병렬 임시 파일 경합 고침 — 이전 캐시는 다시 분석
+ANALYZER_VER = 5   # 4: 병렬 임시 파일 경합 고침 · 5: 2/3 템포 틀, 구간별 마디 첫 박, 마디 단위 코드, 베이스 크로마 근음
 def file_key(path, hint, max_sec=240, mel_jump=1.2):
     import hashlib
     h = hashlib.sha1(); size = os.path.getsize(path); h.update(str(size).encode())
@@ -458,9 +527,34 @@ def category_stats(songs, meta=None):
     far = lambda tok: int(tok.split(':')[0]) in (1, 6)   # 조에서 먼 근음(♭II·♯IV) — 곡 안 전조가 원래 조 기준으로 세어진 것일 때가 많다
     S['chord_bigram'] = [[a, b, n] for a, b, n in big if n >= (6 if far(a) or far(b) else 3) and n >= 0.1 * out_tot[a]]
     S['chord_bigram_dropped'] = len(big) - len(S['chord_bigram'])
+    S['quality_by_deg'] = quality_by_deg(songs)
     for k in [k for k, v in S.items() if v in ([], {}, None)]: del S[k]
     S['dropped_single_song_items'] = dropped
     return S
+
+# ═══════════ 마디 단위 코드 프레이즈 (v5) ═══════════
+TRIAD = {'M': 'M', 'M7': 'M', 'add9': 'M', '6': 'M', 'm': 'm', 'm7': 'm', '7': '7', 'sus4': 'sus4', 'dim': 'dim', 'aug': 'aug'}
+PHRASE_START = {'major': {0, 5, 9}, 'minor': {9, 5, 0, 2}}   # 프레이즈 첫 코드: 장조 I·IV·vi, 단조 i·VI·III·iv (나란한조 장조 기준 도수)
+def quality_by_deg(songs):
+    """도수마다 실제로 울린 코드 성질의 길이(16분음표) — 생성기가 3화음에 색(M7·m7·sus4 …)을 입힐 때 쓴다"""
+    qual = collections.defaultdict(collections.Counter)
+    for s in songs:
+        for c in s.get('ch') or []: qual[c['c']['deg']][c['c']['q']] += c['d']
+    return {str(d): dict(c.most_common()) for d, c in qual.items()}
+
+def song_flows(s):
+    """코드 흐름: 코드가 바뀌는 순서(길이 무시, 3화음 계열로 묶음)의 4~6개 묶음. 프레이즈 첫 코드로 흔한 화음에서 시작하고 서로 다른 코드가 3개 이상인 것만.
+    같은 흐름이라도 곡마다 코드 길이(화성 리듬)가 달라서, 마디 단위 프레이즈로는 곡끼리 거의 겹치지 않았다(서정 판타지 2개 → 흐름 149개)"""
+    md, seq = s['mode'], []
+    for c in s.get('ch') or []:
+        tok = f"{c['c']['deg']}:{TRIAD.get(c['c']['q'], 'M')}"
+        if not seq or seq[-1] != tok: seq.append(tok)
+    out = set()
+    for n in (4, 5, 6):
+        for i in range(len(seq) - n + 1):
+            w = seq[i:i + n]
+            if int(w[0].split(':')[0]) in PHRASE_START[md] and len(set(w)) >= 3: out.add(md + ' ' + ' '.join(w))
+    return out
 
 ROMAN = ['I', 'bII', 'II', 'bIII', 'III', 'IV', '#IV', 'V', 'bVI', 'VI', 'bVII', 'VII']
 def roman(tok, mode):
@@ -508,6 +602,7 @@ def main():
     out = {'version': 1, 'note': '사용자 샘플에서 뽑은 통계만 수록(원곡 음표열·코드열 없음, 2곡 이상 공통 항목만).', 'styles': {}}
     if a.keep and os.path.exists(OUT): out['styles'] = json.load(open(OUT, encoding='utf-8')).get('styles', {})
     only = set(a.only.split(',')) if a.only else None
+    flows_raw, alias = collections.defaultdict(list), {}
     reps = ['# 샘플 분석 보고서', '', '`tools/analyze_samples.py`가 만든 카테고리별 규칙 요약. 로마 숫자는 그 카테고리 주 조성(장조면 장조 으뜸음, 단조면 단조 으뜸음) 기준.', '']
     for cid in sorted(os.listdir(a.root)):
         d = os.path.join(a.root, cid)
@@ -530,12 +625,34 @@ def main():
             except Exception as e:
                 fails.append((fn, str(e))); print(f'  {cid}/{fn}: 건너뜀 — {e}', file=sys.stderr)
         if not songs: print(f'{cid}: 분석된 곡 없음', file=sys.stderr); continue
+        GR = meta.get('groups') or {}
+        for s in songs:
+            h = file_key(os.path.join(d, s['id']), None).split('_')[0]
+            if s['id'] in GR: alias[h] = 'g:' + GR[s['id']]
+            flows_raw[cid].append((h, max(1, (meta.get('weights') or {}).get(s['id'], 1)), song_flows(s)))
         for s in songs: s.pop('vel', None)
         S = category_stats(songs, meta)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
         S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
+    # 코드 흐름: 이번에 분석한 모든 카테고리의 곡을 통틀어 서로 다른 2곡(같은 곡 버전은 한 곡) 이상에서 나온 것만.
+    # 카테고리별 빈도 = 그 카테고리 안에서 그 흐름이 나온 곡 수(중점 곡 가중 포함)
+    df = collections.defaultdict(set)
+    for cid, L in flows_raw.items():
+        for h, w, fs in L:
+            for f in fs: df[f].add(alias.get(h, h))
+    for cid, L in flows_raw.items():
+        if cid not in out['styles']: continue
+        cnt = collections.Counter()
+        for h, w, fs in L:
+            for f in fs:
+                if len(df[f]) >= 2: cnt[f] += w
+        fl = {}
+        for f, n in cnt.most_common():
+            md, p = f.split(' ', 1); fl.setdefault(md, [])
+            if len(fl[md]) < 250: fl[md].append([p, n])
+        out['styles'][cid]['chord_flows'] = fl
     os.makedirs(os.path.dirname(OUT), exist_ok=True)
     json.dump(out, open(OUT, 'w', encoding='utf-8'), ensure_ascii=False)
     with open(OUT_JS, 'w', encoding='utf-8') as f:

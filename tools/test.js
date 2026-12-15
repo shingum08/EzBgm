@@ -68,8 +68,8 @@ console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2])
    if(s.tempo<sty.tempo[0]||s.tempo>sty.tempo[1])bad++;if(s.mode!==(genre==='lofi'?'minor':'major'))bad++;
    if(s.diag.chordtoneStrong<1||s.diag.chromatic>0)bad++;if(!s.secs.some(x=>x.role==='chorus'))bad++;}}
  const off=SS.generate({genre:'lofi',seed:1,style:false});if(off.style)bad++;
- // 샘플이 적어 진행 목록 없이 코드 이동만 있는 카테고리: 그 코드 이동으로 진행을 만든다
- global.STYLE_STATS={styles:{fewcat:{n_songs:1,tempo:{q:[96,96,96],minor_share:0},chord_bigram:[['0:M7','5:M7',5],['5:M7','4:7',5],['4:7','9:m7',5],['9:m7','2:m7',4],['2:m7','7:7',4],['7:7','0:M7',4]],chord_dur16:{'8':10,'16':2},meta:{name:'게임 · 시험',base:'rpg',group:'game',ex:'시험용 카테고리',keywords:['시험용']}}}};
+ // 샘플 코드 흐름(2곡 이상 공통)이 있는 카테고리: 그 흐름을 통째로 쓴다(v1.15)
+ global.STYLE_STATS={styles:{fewcat:{n_songs:1,tempo:{q:[96,96,96],minor_share:0},chord_bigram:[['0:M7','5:M7',5],['5:M7','4:7',5],['4:7','9:m7',5],['9:m7','2:m7',4],['2:m7','7:7',4],['7:7','0:M7',4]],chord_dur16:{'8':10,'16':2},chord_flows:{major:[['0:M 5:M 7:M 0:M',2],['0:M 9:m 5:M 7:M',2],['0:M 9:m 5:M 4:m 10:M 7:M',3],['9:m 5:M 0:M 7:M',2]]},meta:{name:'게임 · 시험',base:'rpg',group:'game',ex:'시험용 카테고리',keywords:['시험용']}}}};
  SS.registerStyles();{let st=0;for(let seed=1;seed<=40;seed++){const s=SS.generate({genre:'fewcat',seed});st+=Object.values(s.harmSource).filter(v=>v==='style').length;if(s.diag.chordtoneStrong<1||s.diag.chromatic>0)bad++;if(s.tempo<92||s.tempo>100)bad++}if(!st)bad++}
  global.STYLE_STATS={styles:{}};SS.registerStyles();if(SS.GENRES.spacegame||SS.GENRES.fewcat)bad++;
  if(bad)throw 'style checks '+bad;console.log('샘플 카테고리 검사 통과 (기존 카테고리 섞기 · 새 카테고리 등록·문장 인식 · 템포·조 반영 · 강박 코드톤)')}
