@@ -66,9 +66,14 @@ def load_audio(path, max_sec=240):
     import basic_pitch
     model = os.path.join(os.path.dirname(basic_pitch.__file__), 'saved_models', 'icassp_2022', 'nmp.onnx')
     y, sr = librosa.load(path, sr=22050, mono=True, duration=max_sec)
-    tmp = os.path.join('/tmp', 'ss_sample.wav')
-    import soundfile as sf; sf.write(tmp, y, sr)
-    _, _, ev = predict(tmp, model, onset_threshold=0.5, frame_threshold=0.3, minimum_note_length=80)
+    # 임시 파일은 작업마다 따로(병렬 분석 때 같은 파일을 덮어써 다른 곡 음표를 읽던 문제 — v4에서 고침)
+    import soundfile as sf, tempfile
+    fd, tmp = tempfile.mkstemp(suffix='.wav', prefix='ss_'); os.close(fd)
+    try:
+        sf.write(tmp, y, sr)
+        _, _, ev = predict(tmp, model, onset_threshold=0.5, frame_threshold=0.3, minimum_note_length=80)
+    finally:
+        os.remove(tmp)
     notes = [(float(s), float(e), int(p), int(127 * min(1.0, float(a)))) for s, e, p, a, *_ in ev]
     tempo, bt = librosa.beat.beat_track(y=y, sr=sr, units='time')
     tempo = float(np.atleast_1d(tempo)[0])
@@ -193,9 +198,9 @@ def match_chord(h, bass_pc=None):
             if best is None or sc > best[0]: best = (sc, r, q)
     return best[1], best[2]
 
-def analyze_song(path, tempo_hint=None):
+def analyze_song(path, tempo_hint=None, max_sec=240, mel_jump=1.2):
     ext = os.path.splitext(path)[1].lower()
-    tracks, beats, tempo, chroma = (load_midi if ext in MIDI_EXT else load_score if ext in SCORE_EXT else load_audio)(path)
+    tracks, beats, tempo, chroma = load_midi(path) if ext in MIDI_EXT else load_score(path) if ext in SCORE_EXT else load_audio(path, max_sec)
     t16 = make_grid(beats)
     if chroma is not None and tempo >= 110:
         # 두 배 빠르기 오검출: 멜로디 음 간격 중앙값이 4분음표 이상이면(느린 곡을 8분음표 박으로 잡은 것) 박을 하나 건너 쓴다
@@ -212,7 +217,7 @@ def analyze_song(path, tempo_hint=None):
         tempo *= k; t16 = make_grid(beats)
     mel_tr, acc = pick_melody(tracks, beats) if chroma is None else (None, tracks)
     allnotes = [n for t in tracks for n in t['notes']]
-    mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else (skyline(allnotes, t16, lo=58) if chroma is None else clean_octaves(track_melody(allnotes, t16)))
+    mel_raw = skyline(mel_tr['notes'], t16, lo=0) if mel_tr else (skyline(allnotes, t16, lo=58) if chroma is None else clean_octaves(track_melody(allnotes, t16, w_jump=mel_jump)))
     # 조성
     hist = [0.0] * 12
     for s, e, p, v in allnotes: hist[p % 12] += max(.05, e - s)
@@ -253,29 +258,29 @@ def analyze_song(path, tempo_hint=None):
     return {'mode': mode, 'tempo': round(tempo), 'mel': mel, 'ch': ch, 'bars': nb, 'tonic': tonic, 'mel_src': (mel_tr['name'] if mel_tr else 'skyline' if chroma is None else 'audio'), 'vel': mel_raw}
 
 # ═══════════ 곡 분석 캐시 (같은 파일은 다시 분석하지 않는다) ═══════════
-ANALYZER_VER = 3
-def file_key(path, hint):
+ANALYZER_VER = 4   # 4: 병렬 임시 파일 경합 고침 — 이전 캐시는 다시 분석
+def file_key(path, hint, max_sec=240, mel_jump=1.2):
     import hashlib
     h = hashlib.sha1(); size = os.path.getsize(path); h.update(str(size).encode())
     with open(path, 'rb') as f:
         h.update(f.read(1 << 21))
         if size > 1 << 22: f.seek(-(1 << 20), 2); h.update(f.read())
-    return f'{h.hexdigest()}_{hint or 0}_v{ANALYZER_VER}'
+    return f'{h.hexdigest()}_{hint or 0}_v{ANALYZER_VER}' + ('' if max_sec == 240 else f'_s{max_sec}') + ('' if mel_jump == 1.2 else f'_j{mel_jump}')
 
-def analyze_cached(path, hint=None, cache_dir=None):
+def analyze_cached(path, hint=None, cache_dir=None, max_sec=240, mel_jump=1.2):
     cache_dir = cache_dir or os.environ.get('SS_CACHE')
     if cache_dir:
         os.makedirs(cache_dir, exist_ok=True)
-        cp = os.path.join(cache_dir, file_key(path, hint) + '.json')
+        cp = os.path.join(cache_dir, file_key(path, hint, max_sec, mel_jump) + '.json')
         if os.path.exists(cp): return json.load(open(cp))
-    s = analyze_song(path, hint)
+    s = analyze_song(path, hint, max_sec, mel_jump)
     s.pop('vel', None)
     if cache_dir: json.dump(s, open(cp, 'w'))
     return s
 
 def _job(args):
-    path, hint, cache_dir = args
-    try: return analyze_cached(path, hint, cache_dir), None
+    path, hint, cache_dir, max_sec, mel_jump = args
+    try: return analyze_cached(path, hint, cache_dir, max_sec, mel_jump), None
     except Exception as e: return None, str(e)
 
 # ═══════════ 오디오 추출 잡음 정리 (캐시 뒤에 적용 — 다시 분석하지 않아도 된다) ═══════════
@@ -409,9 +414,13 @@ def form_check(s):
     roles = {x['role'] for x in s['secs']}
     return 'verse' in roles and 'chorus' in roles
 
-def category_stats(songs):
+def category_stats(songs, meta=None):
+    """meta.weights {파일: 배수}: 그 곡을 통계에 여러 번 넣는다(중점 곡). meta.groups {파일: 묶음}: 같은 곡의 다른 버전 —
+    '2곡 이상 공통' 셈에서는 한 곡으로 센다(버전끼리 겹치는 진행이 원곡 진행으로 남지 않게)."""
+    meta = meta or {}
+    W = meta.get('weights') or {}; G = meta.get('groups') or {}
     for s in songs: s['len'] = s['bars'] * 16
-    S = AP.stats_timed([dict(s) for s in songs])
+    S = AP.stats_timed([dict(s) for s in songs for _ in range(max(1, int(round(W.get(s['id'], 1)))))])
     # 멜로디·형식을 제대로 못 잡은 곡은 그 통계에서 뺀다(빠진 항목은 생성 때 참고 자료 통계로 채워진다)
     notes = []
     for keys, ok, what in ((MEL_KEYS, [x for x in songs if mel_check(x)[0]], '멜로디'), (FORM_KEYS, [x for x in songs if form_check(x)], '형식')):
@@ -427,10 +436,11 @@ def category_stats(songs):
     for k in [k for k, v in S.items() if v in ([], {}, None)]: del S[k]
     S['excluded'] = notes
     # 2곡 이상에서 나온 목록 항목만
-    df = collections.Counter()
+    df = collections.Counter(); per = collections.defaultdict(set)
     for s in songs:
         one = safe_stats([dict(s)])
-        if one: df.update(item_keys(one))
+        if one: per[G.get(s['id'], s['id'])] |= item_keys(one)
+    for ks in per.values(): df.update(ks)
     keep = {k for k, n in df.items() if n >= 2}
     dropped = 0
     for k in ('section_progressions', 'cadence_formulas', 'bar_rhythms'):
@@ -440,6 +450,7 @@ def category_stats(songs):
     if S.get('form_templates'):
         before = len(S['form_templates']); S['form_templates'] = [e for e in S['form_templates'] if ('form_templates', '', json.dumps(e[:-1])) in keep]; dropped += before - len(S['form_templates'])
     S['tempo']['all'] = sorted(s['tempo'] for s in songs)
+    S['n_versions'] = len(songs); S['n_songs'] = len({G.get(s['id'], s['id']) for s in songs})   # 버전 묶은 곡 수
     # 코드 이동 잡음 거르기(오디오 코드 인식 오류): 3번 미만이거나, 그 코드에서 떠나는 이동의 10% 미만인 것은 뺀다
     big = S.get('chord_bigram') or []
     out_tot = collections.Counter()
@@ -506,8 +517,8 @@ def main():
         files = [fn for fn in sorted(os.listdir(d)) if fn.lower().endswith(MIDI_EXT + SCORE_EXT + AUDIO_EXT)]
         hints = [(meta.get('tempo_hint') or {}).get(fn) if isinstance(meta.get('tempo_hint'), dict) else meta.get('tempo_hint') for fn in files]
         cache = os.path.join(a.root, '.cache')
-        import multiprocessing as mp
-        with mp.Pool(max(1, a.jobs)) as pool: res = pool.map(_job, [(os.path.join(d, fn), h, cache) for fn, h in zip(files, hints)])
+        import multiprocessing as mp   # spawn: numpy·onnxruntime 스레드가 있는 채로 fork하면 작업이 서로 기다리다 멈춘다
+        with mp.get_context('spawn').Pool(max(1, a.jobs)) as pool: res = pool.map(_job, [(os.path.join(d, fn), h, cache, int(meta.get('max_sec', 240)), float(meta.get('mel_jump', 1.2))) for fn, h in zip(files, hints)])
         for fn, (s, err) in zip(files, res):
             try:
                 if err: raise ValueError(err)
@@ -520,7 +531,7 @@ def main():
                 fails.append((fn, str(e))); print(f'  {cid}/{fn}: 건너뜀 — {e}', file=sys.stderr)
         if not songs: print(f'{cid}: 분석된 곡 없음', file=sys.stderr); continue
         for s in songs: s.pop('vel', None)
-        S = category_stats(songs)
+        S = category_stats(songs, meta)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
         S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo') if k in meta}
         out['styles'][cid] = S

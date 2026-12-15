@@ -981,7 +981,7 @@ const SongSketch = (() => {
       if (!GENRES[id] || GENRES[id].fromStyle) {
         const base = GENRES[meta.base] && !GENRES[meta.base].fromStyle ? meta.base : 'pop';
         /* style.json "arr": 바탕 카테고리 편곡 중 바꿀 것(드럼·반주·악기 등)만 */
-        const ARR = ['drums', 'bass', 'comp', 'pad', 'lead', 'inst', 'counter', 'center', 'reverb', 'sparse', 'rhyT', 'harm', 'swing', 'keyChange', 'form', 'harmony'];
+        const ARR = ['drums', 'bass', 'comp', 'pad', 'lead', 'inst', 'counter', 'center', 'reverb', 'sparse', 'rhyT', 'harm', 'swing', 'keyChange', 'form', 'harmony', 'tempo'];
         const arr = Object.fromEntries(Object.entries(meta.arr || {}).filter(([k]) => ARR.includes(k)));
         GENRES[id] = Object.assign({}, GENRES[base], arr, { name: meta.name || id, group: meta.group && GROUPS[meta.group] ? meta.group : GENRES[base].group, ex: meta.ex || meta.name || id, fromStyle: true, base });
       }
