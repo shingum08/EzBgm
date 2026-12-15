@@ -290,8 +290,9 @@ const SongSketch = (() => {
     vlog:     { group: 'media', ex: '산뜻한 브이로그 어쿠스틱, 휘파람 멜로디', name: '브이로그 · 어쿠스틱', tempo: [96, 116], minor: 0.1, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'pop', comp: 'strum', pad: null, lead: 'whistle', inst: { melody: 'whistle', keys: 'steel', bass: 'fbass', counter: 'glock' }, counter: 'glock', keyChange: 0.1, sparse: 0, center: 74, reverb: .16 },
     lofi:     { group: 'media', ex: '공부할 때 듣는 로파이, 비 오는 카페', name: '로파이 · 공부', tempo: [72, 88], minor: 0.5, harm: 'jazzy', rhyT: 'slow', drums: 'boombap', bass: 'sub', comp: 'lofi', pad: 'warm', lead: 'piano', inst: { melody: 'piano', keys: 'epiano', pad: 'warmpad', bass: 'fbass' }, keyChange: 0, sparse: 0.3, center: 72, form: 'loop', swing: 0.5, reverb: .28 },
     /* v1.18 행사 · 웅장한 환희(규칙): 연말 시상식·기업 행사 오프닝의 인스파이어링 오케스트라 — 현악 스피카토 오스티나토 위에 호른 선율,
-       후렴에서 큰북·팀파니·심벌즈, 후렴 끝 ♭VI–♭VII–I, 마지막 후렴 전조. 소리는 VSCO 2 CE·VCSL(CC0) 오케스트라 사운드폰트 */
-    anthem:   { group: 'media', ex: '연말 시상식 오프닝처럼 웅장하고 환희에 찬 오케스트라', name: '행사 · 웅장한 환희', tempo: [100, 124], minor: 0.08, harm: 'anthem', rhyT: 'mid', drums: 'anthem', bass: 'sub', comp: 'ostinato', pad: 'strings', lead: 'horn', counter: 'violin', inst: { melody: 'horn', keys: 'spic', pad: 'strings', bass: 'cbass', counter: 'violin' }, keyChange: 0.75, sparse: 0.02, center: 67, reverb: .45 },
+       후렴에서 큰북·팀파니·심벌즈, 후렴 끝 ♭VI–♭VII–I, 마지막 후렴 전조. 소리는 VSCO 2 CE·VCSL(CC0) 오케스트라 사운드폰트.
+       맨 아래(베이스)는 일렉 베이스(v1.18.2, 사용자: 콘트라베이스·첼로로는 저음이 덮이지 않는다) — 1박 근음, 에너지 높으면 8분 리듬 */
+    anthem:   { group: 'media', ex: '연말 시상식 오프닝처럼 웅장하고 환희에 찬 오케스트라', name: '행사 · 웅장한 환희', tempo: [100, 124], minor: 0.08, harm: 'anthem', rhyT: 'mid', drums: 'anthem', bass: 'ballad', bassOct: -12, comp: 'ostinato', pad: 'strings', lead: 'horn', counter: 'violin', inst: { melody: 'horn', keys: 'spic', pad: 'strings', bass: 'fbass', counter: 'violin' }, keyChange: 0.75, sparse: 0.02, center: 67, reverb: .45 },
     cinematic:{ group: 'media', ex: '웅장한 시네마틱 에픽 트레일러', name: '시네마틱 · 에픽', tempo: [76, 96], minor: 0.8, harm: 'dark', rhyT: 'slow', drums: 'epic', bass: 'sub', comp: 'ostinato', pad: 'choirPad', lead: 'horn', inst: { melody: 'horn', keys: 'strings', pad: 'choir', bass: 'strings' }, keyChange: 0.2, sparse: 0.05, center: 66, reverb: .4 },
     docu:     { group: 'media', ex: '다큐멘터리 잔잔한 피아노와 현악', name: '다큐 · 잔잔', tempo: [64, 80], minor: 0.4, harm: 'airy', rhyT: 'slow', drums: null, bass: null, comp: 'lhArp', pad: 'slowPad', lead: 'piano', inst: { melody: 'piano', keys: 'piano', pad: 'strings', counter: 'piano' }, counter: 'piano', keyChange: 0.05, sparse: 0.2, center: 72, reverb: .38 },
     corporate:{ group: 'media', ex: '희망찬 기업 광고 인스피레이셔널', name: '광고 · 인스피레이셔널', tempo: [100, 120], minor: 0.05, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'pop', comp: 'piano8', pad: 'strings', lead: 'piano', inst: { melody: 'piano', keys: 'piano', pad: 'strings', bass: 'fbass', counter: 'steel' }, counter: 'steel', keyChange: 0.15, sparse: 0, center: 74, reverb: .22 },
@@ -1272,6 +1273,7 @@ const SongSketch = (() => {
       if (lastBar && s.role !== 'outro' && e > 0.4 && !['heartbeat', 'pulse', 'march', 'anthem'].includes(G.drums)) for (const t of (G.drums === 'dance' ? [8, 10, 12, 13, 14, 15] : [12, 13, 14, 15])) D(t, 'snare', 0.3 + (t - 8) * 0.05);
     }
     T.drums.sort((a, b) => a.t - b.t);
+    if (G.bassOct) for (const n of T.bass) n.p += G.bassOct;   /* 베이스 트랙만 옥타브 옮기기(반주 오스티나토는 그대로) */
     return T;
   }
 
