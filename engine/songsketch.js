@@ -547,7 +547,11 @@ const SongSketch = (() => {
   }
   const FLOW_RHY = { 8: { 4: [2, 2, 2, 2], 5: [2, 2, 2, 1, 1], 6: [2, 2, 1, 1, 1, 1] }, 4: { 4: [1, 1, 1, 1], 5: [1, 1, 1, 0.5, 0.5] } };
   function styleSection(r, nBars, role, mode, G, sty, last, allow) {
-    const FL = ((sty.chord_flows || {})[mode] || []).map(([p, n]) => [p.split(' '), n]);
+    let FL = ((sty.chord_flows || {})[mode] || []).map(([p, n]) => [p.split(' '), n]);
+    /* 단조 곡인데 샘플 단조 흐름이 없으면(서정 판타지: 샘플 모두 장조) 장조 흐름 중 vi·IV·ii로 시작하는 것을 그대로 쓴다 —
+       도수가 나란한조 장조 기준이라 장조의 vi–V–IV… 는 곧 단조의 i–VII–VI… (Journey's End 둘째 단락 Bm–A–F#m–G) */
+    const borrowedMinor = mode === 'minor' && FL.length < 3;
+    if (borrowedMinor) FL = (((sty.chord_flows || {}).major) || []).filter(([p]) => /^(9:m|5:M|2:m)/.test(p)).map(([p, n]) => [p.split(' '), n]);
     const bIdx = p => p.map((t, i) => borrowed(parseTok(t), mode) ? i : -1).filter(i => i >= 0);
     if (FL.length < 3) return null;
     const T = funcTable(mode, sty), I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, IV = mode === 'minor' ? 2 : 5;
@@ -566,7 +570,7 @@ const SongSketch = (() => {
         f = pickW(r, ok.map(([p, n]) => {
           const d0 = parseTok(p[0]).deg, dl = parseTok(p[p.length - 1]).deg;
           let w = n * (prev === null ? (starts.includes(d0) ? 3 : 0.5) : tw(prev, d0));
-          if (fin) w *= (endKind === 'half' ? dl === V : dl === I) ? 8 : (dl === I || dl === V ? 0.5 : 0.02);   /* 섹션 끝은 거의 늘 I·V로 */
+          if (fin) w *= (endKind === 'half' ? dl === V || (borrowedMinor && dl === 7) : dl === I) ? 8 : (dl === I || dl === V || (borrowedMinor && (dl === 7 || dl === 0)) ? 0.5 : 0.02);   /* 섹션 끝은 거의 늘 I·V로(장조 흐름을 빌린 단조는 VII도 반종지) */
           return [p, w];
         }));
         if (!first) first = [f, pl];
@@ -1146,7 +1150,8 @@ const SongSketch = (() => {
     let tempo = null;
     /* style.json "tempo": "category" — 템포는 카테고리 범위 그대로(오케스트라·합창처럼 템포를 반·두 배로 잡기 쉬운 오디오 샘플) */
     if (q && q[0] && q[2] && meta.tempo !== 'category') { tempo = [Math.round(q[0]), Math.round(q[2])]; if (tempo[1] - tempo[0] < 8) { const m = (tempo[0] + tempo[1]) / 2; tempo = [Math.round(m - 4), Math.round(m + 4)]; } }
-    return { n: St.n_songs, weight: w, tempo, minor: St.tempo ? St.tempo.minor_share : undefined, meta };
+    /* 단조 확률: style.json minor(규칙)가 있으면 그것 — 서정 판타지는 샘플이 모두 장조지만 단3화음이 울린 시간이 37~44%로 단조 성격이 강하다 */
+    return { n: St.n_songs, weight: w, tempo, minor: meta.minor !== undefined ? meta.minor : St.tempo ? St.tempo.minor_share : undefined, meta };
   }
   /* 기존 카테고리가 아닌 샘플 폴더는 base 카테고리의 편곡을 빌려 새 카테고리로 등록 */
   const STYLE_NAMES = [];
