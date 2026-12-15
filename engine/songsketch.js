@@ -725,9 +725,16 @@ const SongSketch = (() => {
         if (G.harm === 'anthem' && role === 'chorus' && opt.mode === 'major' && need[L] >= 4 && r() < 0.65) {
           const n = h.length; h[n - 6] = h[n - 5] = { deg: 8, q: 'M', bass: null }; h[n - 4] = h[n - 3] = { deg: 10, q: 'M', bass: null }; h[n - 2] = h[n - 1] = { deg: 0, q: 'M', bass: null };
         }
+        /* ♭VII → V 색(style.json flat7, 규칙): Journey's End처럼 4마디 프레이즈의 셋째 마디 버금딸림(IV·ii·iii)을 ♭VII로 바꿔 V로 떨어지게
+           (D장조 … F#m | C | A) — 빌린 색이지만 늘 V로 풀리고 프레이즈마다 같은 자리라 '섞인' 느낌이 아니라 곡의 색이 된다 */
+        const f7 = sty && sty.meta && sty.meta.flat7;
+        if (f7 && opt.mode === 'major') for (let b = 2; b + 1 < need[L]; b += 4) {
+          const c = h[2 * b], nx = h[2 * b + 2];
+          if (c && nx && [5, 2, 4].includes(c.deg) && nx.deg === 7 && h[2 * b + 1].deg === c.deg && r() < f7) h[2 * b] = h[2 * b + 1] = { deg: 10, q: 'M', bass: null };
+        }
         h = colorTriads(r, h, G.harm, opt.mode, sty);
         if (opt.dreamy) h = h.map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : c);
-        byL[L] = fixChromatic(h, opt.mode, srcL[L] === 'style' || G.harm === 'anthem');   /* 웅장한 환희의 ♭VI는 끝 세 마디 — 빌린 색은 이미 unborrow가 정리 */
+        byL[L] = fixChromatic(h, opt.mode, srcL[L] === 'style' || G.harm === 'anthem' || !!f7);   /* 웅장한 환희의 ♭VI는 끝 세 마디 — 빌린 색은 이미 unborrow가 정리 */
         continue;
       }
       /* 샘플 카테고리: 샘플 비중만큼 샘플에서 — 2곡 이상 공통 진행이 이 역할(조성)에 있으면 그 진행, 없으면 샘플 코드 이동(마르코프) */

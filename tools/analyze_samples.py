@@ -633,7 +633,7 @@ def main():
         for s in songs: s.pop('vel', None)
         S = category_stats(songs, meta)
         S['source'] = f'사용자 샘플 {len(songs)}곡 (곡 목록은 저장하지 않음)'; S['license'] = meta.get('license', '사용자 샘플 — 통계만')
-        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo', 'minor') if k in meta}
+        S['meta'] = {k: meta[k] for k in ('name', 'base', 'group', 'ex', 'weight', 'keywords', 'arr', 'harmony', 'tempo', 'minor', 'flat7') if k in meta}
         out['styles'][cid] = S
         reps.append(report(cid, meta, songs, S, fails))
     # 코드 흐름: 이번에 분석한 모든 카테고리의 곡을 통틀어 서로 다른 2곡(같은 곡 버전은 한 곡) 이상에서 나온 것만.
