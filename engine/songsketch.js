@@ -423,7 +423,7 @@ const SongSketch = (() => {
       const c = out[i]; let j = i + 1; while (j < out.length && tokStr(out[j]) === tokStr(c)) j++;
       const n = out[j] || out[0];
       if (c.bass !== null && c.bass !== undefined && !(Q[c.q] || Q.M).map(x => mod12(x)).includes(mod12(c.bass)) && ![0, 2, 4, 5, 7, 9, 11].includes(mod12(c.deg + c.bass))) c.bass = null;
-      if (chordOK(c, n, mode, anyPos || mode === 'minor' || i >= out.length - 4)) continue;
+      if (c.idm || chordOK(c, n, mode, anyPos || mode === 'minor' || i >= out.length - 4)) continue;   /* 명곡 진행 틀은 그대로 */
       const r7 = (Q[c.q] || Q.M).length >= 4, rep7 = simplifyChord(Object.assign({}, c, { q: c.q }), n, mode, out[i - 1], false);
       const nc = { deg: rep7.deg, q: rep7.q === '7' ? '7' : (r7 ? SIMPLE7[rep7.deg] : SIMPLE[rep7.deg]), bass: null };
       for (let k = i; k < j; k++) out[k] = nc;
@@ -532,6 +532,68 @@ const SongSketch = (() => {
     while (out.length < nBars * 2) out.push(out[out.length - 1]);
     return out.slice(0, nBars * 2);
   }
+  /* 명곡 진행 틀(v1.20, 규칙 — GRAMMAR §21): 사용자가 꼭 참고하라고 준 발라드·팝·OST 11곡에서 2곡 이상에 함께 나온 진행 습관.
+     특정 곡의 진행이 아니라 교과서에 이름이 붙은 틀(왕도 진행 IV–V–iii–vi, 5도권 iii–vi–ii–V, 4-3-6 IV–III7–vi, 4-3-2-5,
+     버금딸림 단조 IV–iv–I, 내려가는 베이스 I–V/7–vi–I/5, 단조 5도권 i–iv–♭VII–♭III–♭VI–ii°–V–i, 라멘트 i–i/♭VII–♭VI–V)이다.
+     [도수, 성질, 반마디 수, 베이스(근음 위 반음, 없으면 근음)]. 도수는 나란한조 장조 기준(단조 i = 9) */
+  const IDIOMS = {
+    major: [
+      { id: 'royal', w: 3, ch: [[5, 'M', 2], [7, 'M', 2], [4, 'm', 2], [9, 'm', 2]] },
+      { id: 'royalI', w: 2, ch: [[5, 'M', 2], [7, 'M', 2], [0, 'M', 4]] },
+      { id: '436', w: 2, ch: [[5, 'M', 2], [4, '7', 2], [9, 'm', 4]] },
+      { id: '43625', w: 2, ch: [[5, 'M7', 2], [4, '7', 2], [9, 'm7', 2], [9, '7', 2], [2, 'm7', 2], [7, '7', 2], [0, 'M', 4]] },
+      { id: '4325', w: 3, ch: [[5, 'M', 2], [4, 'm', 2], [2, 'm', 1], [7, 'M', 1], [0, 'M', 2]] },
+      { id: 'circle', w: 2, ch: [[4, 'm', 2], [9, 'm', 2], [2, 'm', 2], [7, 'M', 2]] },
+      { id: 'circle7', w: 1, ch: [[4, 'm', 2], [9, '7', 2], [2, 'm', 2], [7, '7', 2]] },
+      { id: '6251', w: 2, ch: [[9, 'm', 2], [2, 'm', 2], [7, 'M', 2], [0, 'M', 2]] },
+      { id: 'descend', w: 2, ch: [[0, 'M', 2], [7, 'M', 2, 4], [9, 'm', 2], [0, 'M', 2, 7], [5, 'M', 2], [0, 'M', 2, 4], [2, 'm', 2], [7, 'M', 2]] },
+      { id: 'descend4', w: 1, ch: [[0, 'M', 2], [7, 'M', 2, 4], [9, 'm', 2], [9, 'm', 2, 7]], next: [5] },
+      { id: 'iv', w: 2, ch: [[5, 'M', 2], [5, 'm', 2], [0, 'M', 4]] },
+      { id: 'pop', w: 1, ch: [[0, 'M', 2], [7, 'M', 2], [9, 'm', 2], [5, 'M', 2]] },
+      { id: 'pop2', w: 1, ch: [[9, 'm', 2], [5, 'M', 2], [0, 'M', 2], [7, 'M', 2]] },
+      { id: 'I37', w: 1, ch: [[0, 'M', 2], [4, '7', 2], [9, 'm', 2], [0, '7', 2]], next: [5] }
+    ],
+    minor: [
+      { id: 'mcircle', w: 3, ch: [[9, 'm', 2], [2, 'm', 2], [7, 'M', 2], [0, 'M', 2], [5, 'M', 2], [11, 'm7b5', 2], [4, '7', 2], [9, 'm', 2]] },
+      { id: 'mcircle4', w: 2, ch: [[9, 'm', 2], [2, 'm', 2], [7, 'M', 2], [0, 'M', 2]] },
+      { id: 'i6V', w: 2, ch: [[9, 'm', 2], [5, 'M', 2], [4, '7', 2], [9, 'm', 2]] },
+      { id: 'lament', w: 2, ch: [[9, 'm', 2], [9, 'm', 2, 10], [5, 'M', 2], [4, '7', 2]] },
+      { id: 'ivVi', w: 2, ch: [[2, 'm', 2], [4, '7', 2], [9, 'm', 4]] },
+      { id: '67i', w: 2, ch: [[5, 'M', 2], [7, 'M', 2], [9, 'm', 4]] },
+      { id: 'iivVi', w: 1, ch: [[9, 'm', 2], [2, 'm', 2], [4, '7', 2], [9, 'm', 2]] }
+    ]
+  };
+  /* 장르별 명곡 진행 틀 비중(섹션마다 이 확률로 틀로 채운다, 규칙) — 어두운·루프·드론·팡파르 화성은 쓰지 않는다 */
+  function idiomP(G, genre) {
+    const P = { ballad: 0.5, emotional: 0.45, pop: 0.4, citypop: 0.4, rpg: 0.4, newage: 0.35, docu: 0.35, lofi: 0.35, menu: 0.3, hiphop: 0.3, corporate: 0.3, vlog: 0.25, anthem: 0.2, casual: 0.15, rock: 0.2, cinematic: 0.15 };
+    if (P[genre] !== undefined) return P[genre];
+    return ['dark', 'loop', 'drone', 'fanfare'].includes(G.harm) ? 0 : 0.25;   /* 그 밖의 샘플 카테고리(서정·추억·모험…): 샘플 색을 지키며 4곡에 1곡꼴 섹션 */
+  }
+  function idiomSection(r, nBars, role, mode, G, last) {
+    if (nBars % 4) return null;
+    const L = IDIOMS[mode], I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, T = FUNC_NEXT[mode];
+    const endKind = role === 'chorus' || last ? 'auth' : role === 'bridge' ? 'half' : (r() < 0.6 ? 'half' : 'auth');
+    const starts = role === 'chorus' ? (mode === 'minor' ? [9, 5, 2] : [0, 5, 9]) : role === 'bridge' ? (mode === 'minor' ? [5, 2, 0] : [9, 5, 2, 4]) : (mode === 'minor' ? [9, 2] : [0, 5]);
+    const bars = x => x.ch.reduce((a, c) => a + c[2], 0) / 2, end = x => x.ch[x.ch.length - 1];
+    const tw = (a, b) => a === b ? 0.4 : ((T[a] || []).find(x => x[0] === b) || [0, 0.1])[1];
+    const out = []; let b = 0, prev = null;
+    while (b < nBars) {
+      const left = nBars - b;
+      const ok = L.filter(x => bars(x) <= left && bars(x) % 4 === 0).map(x => {
+        const fin = b + bars(x) >= nBars, e = end(x), d0 = x.ch[0][0];
+        if (fin && (x.next || (endKind === 'auth' ? e[0] !== I || e[1] !== TRIQ[mode][I] || e[3] !== undefined : e[0] !== V))) return [x, 0];
+        if (!fin && x.next === undefined && bars(x) === left) return [x, 0];
+        let w = x.w * (prev === null ? (starts.includes(d0) ? 3 : 0.1) : prev.next ? (prev.next.includes(d0) ? 3 : 0) : tw(end(prev)[0], d0));
+        if (prev && prev.ch[0][0] === d0 && prev.ch[1][0] === x.ch[1][0]) w *= 3;   /* A A': 앞 틀과 같은 머리(왕도 → 왕도 I 끝) */
+        return [x, w];
+      }).filter(x => x[1] > 0);
+      if (!ok.length) return null;
+      const x = pickW(r, ok);
+      for (const [deg, q, h, bs] of x.ch) for (let k = 0; k < h; k++) out.push({ deg, q, bass: bs === undefined ? null : bs, idm: 1 });
+      prev = x; b += bars(x);
+    }
+    return out;
+  }
   /* 샘플 코드 흐름(코드 순서 4~6개, 서로 다른 2곡 이상 공통)으로 섹션을 채운다.
      화성 리듬(규칙): 8마디 프레이즈는 4개 2·2·2·2 / 5개 2·2·2·1·1 / 6개 2·2·1·1·1·1(Journey's End 형태), 4마디는 4개 1·1·1·1 / 5개 1·1·1·½·½.
      이어 붙일 때 앞 흐름의 끝 코드 → 다음 흐름의 첫 코드가 기능 흐름(FUNC_NEXT)에 맞는 것을 고르고, 섹션 끝 흐름은 종지(끝 코드 I·V)가 맞는 것을 4배로 */
@@ -546,7 +608,7 @@ const SongSketch = (() => {
   const BORROW_SUB = { major: { 8: [5, 'M'], 10: [7, 'M'], 3: [0, 'M'], 1: [2, 'm'], 6: [5, 'M'], 5: [5, 'M'], 0: [0, 'M'] }, minor: { 2: [2, 'm'], 9: [9, 'm'], 10: [2, 'm'], 3: [4, '7'], 6: [5, 'M'] } };
   function unborrow(halves, mode, keepFrom) {
     return halves.map((c, i) => {
-      if (i >= keepFrom || !borrowed(c, mode)) return c;
+      if (i >= keepFrom || c.idm || !borrowed(c, mode)) return c;
       const [deg, q] = BORROW_SUB[mode][c.deg] || [mode === 'minor' ? 9 : 0, mode === 'minor' ? 'm' : 'M'];
       return { deg, q, bass: null };
     });
@@ -625,7 +687,7 @@ const SongSketch = (() => {
         if (!opts || !opts.length) opts = SIMPLE[c.deg] === c.q && pal[c.deg] ? pal[c.deg] : [[c.q, 1]];
         pick[k] = pickW(r, opts);
       }
-      return { deg: c.deg, q: pick[k], bass: null };
+      return { deg: c.deg, q: pick[k], bass: null, idm: c.idm };
     }).map((c, i, a) => {
       /* sus4는 3음으로 풀어야 한다(4→3 해결): 같은 코드가 이어지는 마지막 반마디, 혼자인 반마디는 V7(또는 3화음)로 */
       if (!['sus4', '7sus4'].includes(c.q)) return c;
@@ -743,8 +805,11 @@ const SongSketch = (() => {
         const allow = opt.mixL === L;
         /* v1.15 기본: 샘플 카테고리는 샘플 비중만큼 샘플 마디 프레이즈를 통째로, 나머지는 교회 화성 규칙(샘플 코드 이동으로 가중) */
         const isLast = L === form.secs.filter(s => MELODIC.has(s.role)).slice(-1)[0].L;
-        let h = sty && r() < opt.style.w ? styleSection(r, need[L], role, opt.mode, G, sty, isLast, allow) : null;
-        srcL[L] = h ? 'style' : 'church';
+        /* 명곡 진행 틀(v1.20): 장르 비중만큼 먼저 틀로, 아니면 샘플 프레이즈(샘플 비중), 아니면 교회 화성 규칙 */
+        let h = r() < idiomP(G, opt.genre) ? idiomSection(r, need[L], role, opt.mode, G, isLast) : null;
+        srcL[L] = h ? 'idiom' : 'style';
+        if (!h) h = sty && r() < opt.style.w ? styleSection(r, need[L], role, opt.mode, G, sty, isLast, allow) : null;
+        if (!h) srcL[L] = 'church';
         if (!h) h = churchSection(r, need[L], role, opt.mode, G, sty, isLast, allow);
         h = unborrow(h, opt.mode, allow ? need[L] * 2 - (G.harm === 'anthem' ? 6 : 4) : Infinity);   /* 허용된 섹션도 마지막 2마디 밖의 빌린 색은 조 안 화음으로 */
         /* 웅장한 환희(규칙): 장조 후렴의 65%는 끝 세 마디를 ♭VI | ♭VII | I(C장조 A♭ | B♭ | C)로 — '이겨 낸' 느낌의 영화·행사음악 종지 */
@@ -1310,7 +1375,7 @@ const SongSketch = (() => {
       const g = given[L] || {};
       secSeeds[L] = { h: (g.h === undefined ? (hs ^ hashL(L)) : g.h) >>> 0, m: (g.m === undefined ? (ms ^ hashL(L) ^ 0x5bd1e995) : g.m) >>> 0 };
     }
-    const opt = { mode, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
+    const opt = { mode, genre, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
