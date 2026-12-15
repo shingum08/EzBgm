@@ -124,7 +124,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .sec{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;align-items:start}
 .sec b{font-weight:600;font-size:14px;padding:6px 10px;border-radius:8px;text-align:center}
 .bars{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:4px}
-.bar{border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:14px;font-family:"Space Grotesk","Noto Sans KR",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.bar{position:relative;border:1px solid var(--line);border-radius:6px;padding:6px 8px;font-size:14px;font-family:"Space Grotesk","Noto Sans KR",sans-serif;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .sec b{cursor:pointer;user-select:none}.bar{cursor:pointer}
 .sec.sel b{outline:2px solid var(--ink);outline-offset:2px}.sec.sel .bar{border-color:var(--ink)}
 .sec.dim{opacity:.55}
@@ -132,7 +132,8 @@ button,select,input,textarea{font:inherit;color:inherit}
 .secbar .info{font-size:14px}.secbar .info b{font-weight:600}.secbar .info small{color:var(--mute);display:block;margin-top:2px}
 .secbar .row{display:flex;flex-wrap:wrap;gap:6px}
 .secbar .hint{font-size:13px;color:var(--mute)}
-.bar.now{border-color:var(--ink);background:linear-gradient(to right,var(--mint) var(--p,0%),color-mix(in srgb,var(--mint) 35%,transparent) var(--p,0%));color:var(--onMint);font-weight:600}
+.bar.now{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink);background:var(--mint);color:var(--onMint);font-weight:600}
+.bar.now::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:var(--p,0%);background:var(--ink)}
 .bar.now small{color:var(--onMint)}
 .bar small{color:var(--mute);font-size:11px;display:block;font-family:Inter,sans-serif}
 .diag table{width:100%;border-collapse:collapse;font-size:14px}
@@ -165,7 +166,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .foot{font-size:13px;color:var(--mute);padding-top:0}
 .foot a{color:inherit}
 </style>
-<footer class="band foot"><div class="wrap">데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<footer class="band foot"><div class="wrap"><b>곡 스케치 v1.19.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 
 <script id="engine">/*__ENGINE__*/</script>
 <script>
@@ -219,6 +220,7 @@ function draw(){
   for(const s of song.secs){const x=X(s.b0*16),w=X(s.n*16);c.fillStyle=ROLE_C(s.role);c.fillRect(x,0,w-1,30);c.fillStyle=s.role==='chorus'?'#0b2a1a':ink;if(w>30){c.save();c.beginPath();c.rect(x,0,w-4,30);c.clip();c.fillText(s.label+(s.shift?' ↑'+s.shift:''),x+6,15);c.restore()}}
   c.strokeStyle=line;c.lineWidth=1;for(let b=0;b<=song.bars;b+=4){c.beginPath();c.moveTo(X(b*16)+.5,Y0);c.lineTo(X(b*16)+.5,H);c.stroke()}
   c.font='500 11px "Space Grotesk",Inter,sans-serif';c.fillStyle=mute;
+  const nb=song?Math.floor(pos()/spb()/16):-1;if(pos()>0&&nb<song.bars){c.fillStyle=col('--mint');c.fillRect(X(nb*16),Y0,bw,CH);c.fillStyle=mute}   /* 타임라인 코드 줄에도 지금 마디 */
   for(const ch of song.chords){const x=X(ch.t),w=X(ch.d);const nm=ss.chordName(ch.c,song.keyRef+(ch.sec.shift||0));if(c.measureText(nm).width<w-4)c.fillText(nm,x+3,Y0+CH/2);else if(w>8){c.fillRect(x+2,Y0+CH/2-1,2,2)}}
   const mel=song.tracks.melody;if(mel.length){const lo=Math.min(...mel.map(m=>m.p))-1,hi=Math.max(...mel.map(m=>m.p))+1,ph=MH/(hi-lo+1);
     for(const m of mel){const s=song.secs[m.sec];c.fillStyle=s&&s.role==='chorus'?mintInk:ink;c.globalAlpha=muted.melody?.25:1;c.fillRect(X(m.t),MY+(hi-m.p)*ph,Math.max(2,X(m.d)-1),Math.max(2,ph-1))}c.globalAlpha=1}

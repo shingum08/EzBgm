@@ -551,6 +551,31 @@ const SongSketch = (() => {
       return { deg, q, bass: null };
     });
   }
+  /* 끼워 넣는 목표 화음의 앞 화음(v1.19, 사용자가 짚은 마디 7곳의 공통점 — GRAMMAR §19):
+     전조 V7·♭VI–♭VII–I·끝 으뜸화음·브리지 끝처럼 정해진 자리에 넣는 화음이 앞 화음을 보지 않아 셋온음(C→G♭)·반음·3도 위(vi→I)로 들어갈 때 어색했다.
+     앞 화음 근음이 목표보다 완전5도(7)·완전4도(5)·온음(2) 위이거나 같은 화음이면 그대로(으뜸 ← V·IV·ii, ♭VI ← ♭III·♭II·♭VII).
+     으뜸화음·V는 온음 아래(10: ♭VII→I, IV→V)도, V는 장3화음 ♭VI(1)도, ♭VI는 I(4)·V(11)도 받는다.
+     아니면 앞 한 마디를 목표로 가는 화음으로 바꾼다(으뜸 ← V, V ← IV·iv, ♭VI ← I, 전조 V7 ← 새 조 ii·iv) — 규칙 */
+  const APPROACH = { tonic: [0, 7, 5, 2, 10], dom: [0, 7, 5, 2, 10], bVI: [0, 7, 5, 2, 4, 11], piv: [0, 7, 5, 2, 10] };
+  function approachOK(p, t, kind) {
+    const rel = mod12(p.deg - t.deg);
+    return APPROACH[kind].includes(rel) || (kind === 'dom' && rel === 1 && isMaj(p.q));
+  }
+  function approachChord(t, kind, mode) {
+    if (kind === 'tonic') return { deg: mod12(t.deg + 7), q: mode === 'minor' ? '7' : 'M', bass: null };
+    if (kind === 'bVI') return { deg: mod12(t.deg + 4), q: 'M', bass: null };
+    if (kind === 'piv') return mode === 'minor' ? { deg: mod12(t.deg + 10), q: 'm', bass: null } : { deg: mod12(t.deg + 7), q: 'm7', bass: null };
+    return { deg: mod12(t.deg + 10), q: mode === 'minor' ? 'm' : 'M', bass: null };
+  }
+  /* halves[i]가 목표의 첫 반마디. 앞 화음이 어색하면 바로 앞 한 마디(같은 화음인 반마디 최대 2칸)를 바꾼다. 바꿨으면 true */
+  function fixApproach(halves, i, kind, mode) {
+    if (i <= 0) return false;
+    const p = halves[i - 1], t = halves[i];
+    if (approachOK(p, t, kind)) return false;
+    const a = approachChord(t, kind, mode);
+    for (let j = i - 1, k = 0; j >= 0 && k < 2 && halves[j].deg === p.deg && halves[j].q === p.q; j--, k++) halves[j] = a;
+    return true;
+  }
   const FLOW_RHY = { 8: { 4: [2, 2, 2, 2], 5: [2, 2, 2, 1, 1], 6: [2, 2, 1, 1, 1, 1] }, 4: { 4: [1, 1, 1, 1], 5: [1, 1, 1, 0.5, 0.5] } };
   function styleSection(r, nBars, role, mode, G, sty, last, allow) {
     let FL = ((sty.chord_flows || {})[mode] || []).map(([p, n]) => [p.split(' '), n]);
@@ -726,6 +751,9 @@ const SongSketch = (() => {
         if (G.harm === 'anthem' && role === 'chorus' && opt.mode === 'major' && need[L] >= 4 && r() < 0.65) {
           const n = h.length; h[n - 6] = h[n - 5] = { deg: 8, q: 'M', bass: null }; h[n - 4] = h[n - 3] = { deg: 10, q: 'M', bass: null }; h[n - 2] = h[n - 1] = { deg: 0, q: 'M', bass: null };
         }
+        /* 장조의 빌린 ♭VI(어느 경로든): 앞 화음이 ii·iii·vi면 I로(C장조 Dm→A♭ 셋온음, Am→A♭ 반음 대신 C→A♭) */
+        if (opt.mode === 'major') for (let i = 1; i < h.length; i++) if (h[i].deg === 8 && isMaj(h[i].q) && h[i - 1].deg !== 8) fixApproach(h, i, 'bVI', opt.mode);
+
         /* ♭VII → V 색(style.json flat7, 규칙): Journey's End처럼 4마디 프레이즈의 셋째 마디 버금딸림(IV·ii·iii)을 ♭VII로 바꿔 V로 떨어지게
            (D장조 … F#m | C | A) — 빌린 색이지만 늘 V로 풀리고 프레이즈마다 같은 자리라 '섞인' 느낌이 아니라 곡의 색이 된다 */
         const f7 = sty && sty.meta && sty.meta.flat7;
@@ -771,7 +799,26 @@ const SongSketch = (() => {
       if (byL[s.L]) t = byL[s.L].slice(0, s.n * 2);
       else if (s.role === 'intro' || s.role === 'inst') { const src = byL[s.L === 'x' ? verseL : chorusL] || byL[chorusL]; t = []; while (t.length < s.n * 2) t.push(...src); t = t.slice(src.length >= s.n * 2 && s.role === 'intro' ? src.length - s.n * 2 : 0).slice(0, s.n * 2); }
       else { const src = byL[chorusL]; t = []; while (t.length < s.n * 2) t.push(...src); t = t.slice(0, s.n * 2); t[t.length - 1] = t[t.length - 2] = tonicTok; }
+      /* 브리지 끝은 V(반종지) — 다음 후렴 I로 끌려가게(v1.19). 프리코러스 코드를 빌려 쓰는 브리지(같은 글자)도 이 자리에서 고친다.
+         빌린 색이 허용된 브리지의 ♭VII 끝(장조 10, 단조 VII 7)은 그대로. 전조 바로 앞이면 전조 V7이 맡는다 */
+      const nx = form.secs[form.secs.indexOf(s) + 1];
+      if (opt.harmony === 'color' && s.role === 'bridge' && t.length >= 4 && !(nx && nx.shift)) {
+        t = t.slice(); const V = opt.mode === 'minor' ? 4 : 7, n = t.length;
+        const endOK = t[n - 1].deg === V || (opt.mixL === s.L && t[n - 1].deg === (opt.mode === 'minor' ? 7 : 10));
+        if (!endOK) t[n - 2] = t[n - 1] = { deg: V, q: opt.mode === 'minor' ? '7' : 'M', bass: null };
+        let st = n - 1; while (st > 0 && t[st - 1].deg === t[n - 1].deg && t[st - 1].q === t[n - 1].q) st--;
+        if (t[st].deg === V) fixApproach(t, st, 'dom', opt.mode);
+      }
       s.half = t;
+    }
+    /* 곡 끝 으뜸화음(아웃트로·마지막 섹션): 앞 화음은 V·IV·♭VII(단조 V7·iv·VII)만 — vi→I 같은 3도 위 끝은 V로 */
+    const lastS = form.secs[form.secs.length - 1], lt = lastS.half.slice();
+    let ls = lt.length - 1; while (ls > 0 && lt[ls - 1].deg === lt[lt.length - 1].deg && lt[ls - 1].q === lt[lt.length - 1].q) ls--;
+    if (opt.harmony === 'color' && lt[ls].deg === (opt.mode === 'minor' ? 9 : 0) && ls > 0) {
+      const bad = mod12(lt[ls - 1].deg - lt[ls].deg) === 2;   /* ii→I는 끝맺음으론 약하다 — 끝은 V·IV·♭VII만 */
+      if (bad) { lt[ls - 1] = approachChord(lt[ls], 'tonic', opt.mode); if (ls > 1 && lt[ls - 2].deg === mod12(lt[ls].deg + 2)) lt[ls - 2] = lt[ls - 1]; }
+      else fixApproach(lt, ls, 'tonic', opt.mode);
+      lastS.half = lt;
     }
     /* 반마디 토큰 → 코드 구간(같은 코드 합치기) */
     const chords = [];
@@ -934,8 +981,34 @@ const SongSketch = (() => {
     return best.v;
   }
   const bassOf = (c, keyRef) => { const pc = mod12((c.bass !== null && c.bass !== undefined ? c.deg + c.bass : c.deg) + keyRef); return 36 + mod12(pc - 36 + 0) + (mod12(pc) < 4 ? 12 : 0); };
+  /* 반주·베이스 무늬 묶음(v1.19, 규칙): 전투·보스전 베이스가 늘 근음·옥타브 8분(1 8 1 8…), 웅장한 환희 현악이 늘 1 5 8 5로 시작해
+     '새 곡' 느낌이 안 난다는 지적 → 곡마다 낮은 에너지(벌스·인트로)용과 높은 에너지(후렴)용 무늬를 따로 뽑는다.
+     음은 근음 기준 반음 수(0 근음 · 7 5도 · 12 옥타브 · 'T' 3음). [시작 16분, 길이, 음, 세기] */
+  const BASS_DRIVE = {
+    low: [
+      [[0, 2, 0, 1], [2, 2, 12, 0], [4, 2, 0, 1], [6, 2, 12, 0], [8, 2, 0, 1], [10, 2, 12, 0], [12, 2, 0, 1], [14, 2, 12, 0]],   /* 옥타브 8분 */
+      [[0, 4, 0, 1], [4, 4, 0, 0], [8, 4, 0, 1], [12, 4, 7, 0]],                                                              /* 4분 근음, 끝 5도 */
+      [[0, 6, 0, 1], [6, 2, 0, 0], [8, 6, 0, 1], [14, 2, 12, 0]],                                                             /* 점4분+8분 */
+      [[0, 2, 0, 1], [2, 2, 0, 0], [4, 2, 0, 0], [6, 2, 0, 0], [8, 2, 0, 1], [10, 2, 0, 0], [12, 2, 0, 0], [14, 2, 7, 0]],      /* 근음 8분 몰기 */
+      [[0, 3, 0, 1], [3, 3, 0, 0], [6, 2, 12, 0], [8, 3, 0, 1], [11, 3, 0, 0], [14, 2, 7, 0]]                                  /* 3+3+2 당김 */
+    ],
+    high: [
+      [[0, 2, 0, 1], [2, 2, 12, 0], [4, 2, 0, 1], [6, 2, 12, 0], [8, 2, 0, 1], [10, 2, 12, 0], [12, 2, 0, 1], [14, 2, 12, 0]],
+      [[0, 2, 0, 1], [2, 1, 0, 0], [3, 1, 0, 0], [4, 2, 12, 1], [6, 1, 0, 0], [7, 1, 0, 0], [8, 2, 0, 1], [10, 1, 0, 0], [11, 1, 0, 0], [12, 2, 7, 1], [14, 1, 0, 0], [15, 1, 0, 0]],   /* 갤럽 */
+      [[0, 2, 0, 1], [2, 2, 7, 0], [4, 2, 12, 1], [6, 2, 7, 0], [8, 2, 0, 1], [10, 2, 7, 0], [12, 2, 12, 1], [14, 2, 7, 0]],    /* 1 5 8 5 */
+      [[0, 3, 0, 1], [3, 3, 0, 1], [6, 2, 12, 0], [8, 3, 0, 1], [11, 3, 0, 1], [14, 2, 12, 0]],                                /* 3+3+2 */
+      [[0, 1, 0, 1], [1, 1, 0, 0], [2, 1, 0, 0], [3, 1, 0, 0], [4, 1, 0, 1], [5, 1, 0, 0], [6, 1, 12, 0], [7, 1, 0, 0], [8, 1, 0, 1], [9, 1, 0, 0], [10, 1, 0, 0], [11, 1, 0, 0], [12, 1, 0, 1], [13, 1, 0, 0], [14, 1, 12, 0], [15, 1, 7, 0]],   /* 16분 펄스 */
+      [[0, 2, 0, 1], [2, 2, 0, 0], [4, 2, 12, 0], [6, 2, 0, 1], [8, 2, 0, 0], [10, 2, 12, 0], [12, 2, 0, 1], [14, 2, 7, 0]]     /* 근음·근음·옥타브 셋잇 묶음 */
+    ]
+  };
+  /* 현악 오스티나토 무늬(한 박 4칸 또는 8칸 순환): R 근음 · F 5도 · O 옥타브 · T 3음 */
+  const OSTI = [['R', 'F', 'O', 'F'], ['R', 'O', 'F', 'O'], ['R', 'T', 'F', 'O'], ['O', 'F', 'T', 'F'], ['R', 'F', 'O', 'R', 'F', 'O', 'F', 'O'], ['R', 'F', 'R', 'O'], ['T', 'F', 'O', 'F', 'T', 'F', 'O', 'T']];
   function arrange(rf, song, G) {
     const T = { melody: [], keys: [], bass: [], pad: [], drums: [] };
+    /* 곡마다 무늬 고르기: 벌스·인트로(낮은 에너지)와 후렴(높은 에너지)이 서로 다르게 */
+    const rs = mulberry32((Math.imul(song.seed, 0x9e3779b1) ^ song.harmSeed ^ 0x6a09e667) >>> 0), pickI = (n, not) => { let i = Math.floor(rs() * n); if (i === not) i = (i + 1 + Math.floor(rs() * (n - 1))) % n; return i; };
+    const bLo = pickI(BASS_DRIVE.low.length), bHi = pickI(BASS_DRIVE.high.length, bLo === 0 ? 0 : -1);
+    const oHi = pickI(OSTI.length), oLo = pickI(OSTI.length, oHi), oLoMode = Math.floor(rs() * 3);   /* 낮은 에너지 현악: 0 8분 무늬 · 1 4분 무늬 · 2 길게 끄는 화음 */
     let r = null, curSec = null;   /* 섹션마다 따로 뽑은 난수(한 섹션을 바꿔도 다른 섹션 반주 무늬는 그대로) */
     const keyRefAt = t => song.keyRef + (song.secs.find(s => t >= s.b0 * 16 && t < (s.b0 + s.n) * 16) || {}).shift || 0;
     let prevV = null;
@@ -956,9 +1029,12 @@ const SongSketch = (() => {
         else if (G.comp === 'lhArp') { const seq = [bass, bass + 7, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 12, bass + 19, bass + 12, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 7]; for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, k === 0 ? 8 : 4, seq[(k / 2) % 8], k === 0 ? 0.5 : 0.34); }
         else if (G.comp === 'pad') push(T.pad, bt, bl, null, 0.35);
         else if (G.comp === 'ostinato') {
-          /* 현악 오스티나토(규칙): 근음·5도·옥타브·5도 반복 — 낮은 에너지 8분, 높으면 16분 */
-          const seq = [bass + 12, bass + 19, bass + 24, bass + 19], step = e >= 0.7 ? 1 : 2;
-          for (let k = 0; k < bl; k += step) push(T.keys, bt + k, step, seq[(k / step) % 4], (k % 4 === 0 ? 0.5 : 0.36) + 0.12 * e);
+          /* 현악 오스티나토(규칙): 곡마다 고른 무늬(OSTI) — 높은 에너지 16분, 낮은 에너지는 8분·4분 무늬 또는 길게 끄는 화음 */
+          const q = Q[ch.c.q] || [0, 4, 7], sl = ch.c.bass !== null && ch.c.bass !== undefined;
+          const tn = { R: 12, O: 24, F: sl ? 24 : 12 + (q.includes(7) ? 7 : q.includes(6) ? 6 : q.includes(8) ? 8 : 7), T: sl ? 19 : 12 + (q.includes(3) ? 3 : q.includes(4) ? 4 : q.includes(5) ? 5 : 2) };
+          const hi = e >= 0.7, pat = OSTI[hi ? oHi : oLo], step = hi ? 1 : oLoMode === 1 ? 4 : 2;
+          if (!hi && oLoMode === 2) T.pad.push({ t: bt, d: bl, p: null, chord: v.map(x => x + 12), v: 0.16 + 0.14 * e, inst: 'strings' });
+          else for (let k = 0; k < bl; k += step) push(T.keys, bt + k, step, bass + tn[pat[(k / step) % pat.length]], (k % 4 === 0 ? 0.5 : 0.36) + 0.12 * e);
         }
         else if (G.comp === 'pizz') {
           /* 피치카토(규칙): 4분음표마다 근음↔화음 교대, 높은 에너지는 8분 */
@@ -1012,7 +1088,9 @@ const SongSketch = (() => {
         else if (G.bass === 'funk') { for (const [t, d, iv] of [[0, 3, 0], [3, 2, 12], [6, 2, 0], [8, 3, 0], [11, 2, 7], [14, 2, 12]]) if (t < bl && (e > 0.5 || t % 8 === 0)) P(t, d, bass + iv, t % 8 === 0 ? 0.66 : 0.5); }
         else if (G.bass === 'offbeat') { for (const t of [2, 6, 10, 14]) if (t < bl) P(t, 2, bass + (t === 6 ? 12 : 0), 0.6); if (e > 0.8) P(0, 1, bass, 0.5); }
         else if (G.bass === 'drone') P(0, bl, bass - 12, 0.45);
-        else if (G.bass === 'octave') { /* 옥타브 8분(규칙): 근음·옥타브 교대 — 전투·칩튠 */ for (let k = 0; k < bl; k += 2) P(k, 2, bass + ((k / 2) % 2 ? 12 : 0), k % 4 === 0 ? 0.64 : 0.52); }
+        else if (G.bass === 'octave') { /* 몰아치는 베이스(규칙, v1.19): 곡마다 고른 무늬(BASS_DRIVE) — 낮은 에너지·높은 에너지 따로 */
+          const sl = ch.c.bass !== null && ch.c.bass !== undefined;
+          for (const [t, d, iv, acc] of BASS_DRIVE[e >= 0.7 ? 'high' : 'low'][e >= 0.7 ? bHi : bLo]) if (t < bl) P(t, d, bass + (sl && iv === 7 ? 12 : iv), acc ? 0.64 : 0.5); }
         else if (G.bass === 'staccato') { /* 스타카토 4분(규칙): 근음·5도 교대 짧게 */ for (let k = 0; k < bl; k += 4) P(k, 1, bass + ((k / 4) % 2 ? 7 : 0), 0.58); }
         else if (G.bass === 'sub') { /* 길게 끄는 근음(규칙): 마디 첫 박, 높으면 3박 반 당김 */ P(0, Math.min(bl, e > 0.6 ? 10 : 16), bass, 0.6); if (e > 0.6 && bl > 10) P(10, Math.min(6, bl - 10), bass, 0.5); }
         else if (G.bass === 'rock') { /* 록 베이스(규칙): 낮은 에너지는 4분, 높으면 8분 근음, 마디 끝 8분은 다음 코드로 가는 5도·옥타브 */
@@ -1242,12 +1320,16 @@ const SongSketch = (() => {
     if (kc) { shiftUp = r() < 0.6 ? 2 : 1; let i = chorusIdx[chorusIdx.length - 1]; while (i > 0 && form.secs[i - 1].role === 'chorus') i--; for (let j = i; j < form.secs.length; j++) form.secs[j].shift = shiftUp;
       /* 전조 직전 반마디에 새 조의 V7(규칙) — 갑자기 올라가는 느낌 대신 끌려 올라가게 */
       const t0 = form.secs[i].b0 * 16 - 8, k = H.chords.findIndex(c => c.t <= t0 && c.t + c.d > t0);
-      const tgt = H.chords.find(c => c.t >= t0 + 8);   /* 새 후렴 첫 코드의 V7 — 옛 조 기준 근음 = 첫 코드 근음 + 전조 폭 + 7 */
-      if (k >= 0 && tgt) { const c = H.chords[k], piv = { deg: mod12(tgt.c.deg + shiftUp + 7), q: '7', bass: null };
+      /* v1.19: 새 후렴 첫 코드가 아니라 새 조 으뜸화음의 V7(후렴이 vi로 시작하면 V7→vi 거짓 종지). 옛 조 기준 근음 = 으뜸 + 전조 폭 + 7 */
+      const tgt = H.chords.find(c => c.t >= t0 + 8);
+      if (k >= 0 && tgt) { const c = H.chords[k], piv = { deg: mod12((mode === 'minor' ? 9 : 0) + shiftUp + 7), q: '7', bass: null };
         if (c.t < t0) { H.chords.splice(k + 1, 0, { t: t0, d: c.t + c.d - t0, c: piv, sec: c.sec }); c.d = t0 - c.t; } else c.c = piv;
         /* V7 앞 코드가 원래 다음 코드로 가던 장식(부속7 등)이었으면 조 안 코드로 */
         const pi = H.chords.findIndex(c2 => c2.c === piv), pv = H.chords[pi - 1];
-        if (pv && !chordOK(pv.c, piv, mode)) pv.c = simplifyChord(pv.c, piv, mode, null, false); } }
+        if (pv && !chordOK(pv.c, piv, mode)) pv.c = simplifyChord(pv.c, piv, mode, null, false);
+        /* V7 앞 화음이 새 조의 ii·IV·I가 아니면(셋온음·반음으로 들어가면) V7 앞 반마디를 새 조 ii(단조 iv)로 */
+        if (pv && !approachOK(pv.c, piv, 'piv')) { const a = approachChord(piv, 'piv', mode);
+          if (pv.t + pv.d - 8 > pv.t && pv.sec === H.chords[pi].sec) { H.chords.splice(pi, 0, { t: pv.t + pv.d - 8, d: 8, c: a, sec: pv.sec }); pv.d -= 8; } else pv.c = a; } } }
     /* 음역: 실측 곡 음역 중앙값 17반음, 후렴은 벌스보다 +3 */
     const C0 = G.center + mod12(keyRef - G.center + 12) - (mod12(keyRef - G.center + 12) > 6 ? 12 : 0);
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
