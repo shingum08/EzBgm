@@ -103,11 +103,13 @@ button,select,input,textarea{font:inherit;color:inherit}
       <div class="time" id="sTime">0:00 / 0:00</div>
       <div class="acts">
         <button class="btn primary" id="newSong" style="font-size:15px;padding:0 16px" disabled title="지금 카테고리·설정 그대로 새 곡을 만들고 바로 재생">▶ 새 곡</button>
+        <button class="btn" id="favBtn" disabled aria-pressed="false" title="이 곡을 ‘저장한 곡’ 목록에 넣기">♡ 저장</button>
         <button class="btn" id="reMel" disabled title="형식과 코드는 두고 멜로디만 새로">멜로디만 다시</button>
         <button class="btn" id="reHarm" disabled title="형식은 두고 코드와 멜로디를 새로">코드부터 다시</button>
         <button class="btn" id="mp3Btn" disabled title="지금 켜 둔 트랙을 MP3(192kbps)로">MP3 받기</button>
         <button class="btn" id="midiBtn" disabled title="트랙별 MIDI(멜로디·대선율·건반·패드·베이스·드럼)">MIDI 받기</button>
         <button class="btn" id="xmlBtn" disabled title="멜로디 + 코드 리드시트(MusicXML)">악보 받기</button>
+        <button class="btn" id="pdfBtn" disabled title="멜로디 + 코드 리드시트를 PDF로">PDF 악보</button>
         <button class="btn" id="copyBtn" disabled>레시피 복사</button>
       </div>
     </div>
@@ -128,6 +130,20 @@ button,select,input,textarea{font:inherit;color:inherit}
 .sec b{cursor:pointer;user-select:none}.bar{cursor:pointer}
 .sec.sel b{outline:2px solid var(--ink);outline-offset:2px}.sec.sel .bar{border-color:var(--ink)}
 .sec.dim{opacity:.55}
+.bar.pick{background:#fce7b0;border-color:#b07a00;color:#2e2100;box-shadow:inset 0 0 0 1px #b07a00}
+.bar.pick small{color:#5c4400}
+.bar .mk{position:absolute;right:5px;top:3px;font-size:11px;line-height:1}
+.saved{margin-top:18px}.saved h2 small{font-size:14px;color:var(--mute);font-weight:400}
+.saved .row{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 10px}
+.plist{list-style:none;margin:0;padding:0;display:grid;gap:6px}
+.plist li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center;border:1px solid var(--line);border-radius:10px;padding:8px 10px}
+.plist li.on{border-color:var(--ink);background:var(--panel)}
+.plist .t{font-size:14px;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.plist .m{font-size:12px;color:var(--mute)}
+.plist .b{display:flex;gap:4px}.plist .b .btn{padding:0 10px;min-width:0}
+.mknote{font-size:13px;color:var(--mute);margin:8px 0 0}
+label.btn{display:inline-flex;align-items:center;justify-content:center;cursor:pointer}
+#barBar{position:sticky;top:8px;z-index:5;background:var(--bg);box-shadow:0 4px 14px rgba(0,0,0,.12)}
 .secbar{border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin:0 0 12px;display:grid;gap:8px}
 .secbar .info{font-size:14px}.secbar .info b{font-weight:600}.secbar .info small{color:var(--mute);display:block;margin-top:2px}
 .secbar .row{display:flex;flex-wrap:wrap;gap:6px}
@@ -146,7 +162,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 </style>
 <section class="band sheet" style="padding-top:8px"><div class="wrap">
   <div><h2>코드 차트</h2>
-    <div class="secbar" id="secBar"><div class="hint" id="secHint">섹션 이름이나 마디를 누르면 그 섹션만 다시 만들거나, 그것만 남기고 나머지를 다시 만들 수 있어요. 마음에 드는 섹션은 고정해 두세요.</div>
+    <div class="secbar" id="secBar"><div class="hint" id="secHint">마디를 누르면 여러 마디를 골라 👍 좋아요·👎 별로를 남길 수 있어요. 섹션 이름을 누르면 그 섹션만 다시 만들거나 고정할 수 있어요.</div>
       <div class="info" id="secInfo" hidden></div>
       <div class="row" id="secActs" hidden>
         <button class="btn" id="secRe" title="이 섹션(같은 이름의 반복 포함)의 코드와 멜로디를 새로">이 섹션 다시</button>
@@ -155,7 +171,13 @@ button,select,input,textarea{font:inherit;color:inherit}
         <button class="btn" id="secLock" aria-pressed="false" title="고정하면 위쪽 ‘코드부터 다시’·‘멜로디만 다시’를 눌러도 그대로">고정</button>
         <button class="btn" id="secOff">선택 해제</button>
       </div></div>
-    <div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div></div>
+    <div class="secbar" id="barBar" hidden><div class="info" id="barInfo"></div>
+      <div class="row"><button class="btn primary" id="barLike">👍 좋아요</button><button class="btn" id="barDis">👎 별로</button><button class="btn" id="barPlay">▶ 여기부터</button><button class="btn" id="barClear">선택 해제</button></div></div>
+    <div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div>
+    <div class="saved"><h2>저장한 곡 <small id="savedN"></small></h2>
+      <div class="row"><button class="btn primary" id="plPlay" disabled>▶ 처음부터 이어 듣기</button><button class="btn" id="plStop" hidden>■ 이어 듣기 멈춤</button><button class="btn" id="mkExport">기록 내보내기</button><label class="btn" id="mkImpL" tabindex="0">기록 가져오기<input type="file" id="mkImport" accept=".json,application/json" hidden></label></div>
+      <ol class="plist" id="plist"></ol>
+      <p class="mknote" id="mkNote">‘♡ 저장’을 누른 곡과 마디 평가는 이 브라우저에 남아요. 다른 기기나 Claude에게 넘길 때는 ‘기록 내보내기’ 파일을 쓰세요.</p></div></div>
   <div class="diag"><h2>실제 대중가요와 비교</h2>
     <table><thead><tr><th>지표</th><th>이 곡</th><th id="refHead">참고 실측</th></tr></thead><tbody id="diag"><tr><td colspan="3" class="empty">—</td></tr></tbody></table>
     <p id="refNote">한국·일본·중국 대중가요 자료에서 뽑은 분포를 참고 비중대로 섞어 만들고, 같은 정의로 다시 잰 값입니다. 앱에는 통계만 들어 있고 원곡 음표·코드열은 없습니다.</p>
@@ -166,7 +188,7 @@ button,select,input,textarea{font:inherit;color:inherit}
 .foot{font-size:13px;color:var(--mute);padding-top:0}
 .foot a{color:inherit}
 </style>
-<footer class="band foot"><div class="wrap"><b>곡 스케치 v1.21.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<footer class="band foot"><div class="wrap"><b>곡 스케치 v1.22.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 
 <script id="engine">
 /* 생성 파일 — tools/analyze_pop.py 산출물. 손으로 고치지 말 것. 통계만 수록. 출처·라이선스: DATA-SOURCES.md (kr·jp = CC BY-NC 4.0, cn = MIT) */
@@ -2190,7 +2212,7 @@ try{const sv=JSON.parse(localStorage.getItem('songsketch.v1')||'null');if(sv&&ty
 /* ── 재생(engine/playback.js) ── */
 const TRACKS=[['melody','멜로디'],['counter','대선율·화음'],['keys','건반'],['pad','패드'],['bass','베이스'],['drums','드럼']];
 const muted={};
-let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null,barEls=[],nowBar=-1;const locked=new Set();
+let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null,barEls=[],nowBar=-1;const locked=new Set(),picked=new Set();
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
 const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
@@ -2198,7 +2220,7 @@ function setIcon(){const on=playing();$('#playIcon').setAttribute('d',on?'M6 4h4
 async function play(fromSec){
   $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 14MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
-  const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw()}});
+  const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw();if(pl.on)setTimeout(plNext,700)}});
   $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(Salamander 피아노 + GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
   setIcon();cancelAnimationFrame(raf);const loop=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(loop)};loop();
 }
@@ -2259,7 +2281,8 @@ function renderChart(){
     b.tabIndex=0;b.setAttribute('role','button');b.addEventListener('click',()=>pickSec(s));b.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pickSec(s)}});
     const bars=document.createElement('div');bars.className='bars';
     for(let k=0;k<s.n;k++){const bt=(s.b0+k)*16,cs=song.chords.filter(c=>c.t<bt+16&&c.t+c.d>bt);const d=document.createElement('div');d.className='bar';
-      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));d.addEventListener('click',()=>pickSec(s,s.b0+k));barEls[s.b0+k]=d;bars.append(d)}
+      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));const bi=s.b0+k;if(picked.has(bi))d.classList.add('pick');const mk=barMark(bi);if(mk){const e=document.createElement('span');e.className='mk';e.textContent=mk==='like'?'👍':'👎';d.append(e)}
+      d.setAttribute('role','button');d.tabIndex=0;d.setAttribute('aria-pressed',String(picked.has(bi)));d.addEventListener('click',()=>togglePick(bi));d.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();togglePick(bi)}});barEls[bi]=d;bars.append(d)}
     row.append(b,bars);ch.append(row)}
   const dg=song.diag,ref=dg.ref,tb=$('#diag');tb.replaceChildren();
   const npbRef=ref.notesPerBar[('B_'+(G[song.genre].rhyT))]||ref.notesPerBar.B_mid;
@@ -2285,22 +2308,22 @@ function readOpts(){
   if(g)o.genre=g;if(m)o.mode=m;if(k!=='')o.tonic=+k;if(t>=50&&t<=180)o.tempo=t;if(l)o.length=l;if(kc)o.keyChange=kc==='on';if(rf)o.ref=rf;if(ml)o.melody=ml;if(idr)o.introDrums=idr==='on';if(ld)o.lead=ld;if(itr)o.intro=itr==='on';if(hm)o.harmony=hm;
   o.prompt=text;return o;   /* 길이를 안 정하면 카테고리 기본(게임·영상 루프는 짧게) */
 }
-function build(p,keep){
-  stop();Playback.seek(0);if(!keep){sel=null;locked.clear()}
+function build(p,keep,fromPl){
+  stop();Playback.seek(0);if(!keep){sel=null;locked.clear()}picked.clear();if(!fromPl)plOff();
   try{song=ss.generate(p)}catch(e){$('#status').textContent='만들지 못했습니다: '+e.message;return}
   params=p;
   $('#sTitle').textContent=song.title;
   $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+(song.copyRef?' · 레퍼런스 '+song.copyRef+'번 곡 코드 진행':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
-  for(const b of ['#playBtn','#newSong','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=exporting&&/mp3|midi|xml/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=false;
-  if(sel&&!song.secSeeds[sel])sel=null;renderChart();showSec();draw();
+  for(const b of ['#playBtn','#newSong','#favBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=exporting&&/mp3|midi|xml|pdf/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=false;
+  if(sel&&!song.secSeeds[sel])sel=null;renderChart();showSec();showPick();setFav();renderSaved();draw();
   $('#status').textContent='';
   try{localStorage.setItem('songsketch.v1',JSON.stringify({prompt:p.prompt}))}catch(_){}
 }
 function make(){const p=readOpts();p.seed=Math.floor(Math.random()*1e9);build(p)}
 $('#promptForm').addEventListener('submit',ev=>{ev.preventDefault();make()});
 $('#prompt').addEventListener('keydown',ev=>{if(ev.key==='Enter'&&(ev.metaKey||ev.ctrlKey)){ev.preventDefault();make()}});
-$('#playBtn').addEventListener('click',()=>{if(!song)return;if(playing())stop();else{const o=pos();play(o>=song.bars*16*spb()-.05?0:o)}});
+$('#playBtn').addEventListener('click',()=>{if(!song)return;if(playing()){plOff();stop()}else{const o=pos();play(o>=song.bars*16*spb()-.05?0:o)}});
 /* ── 섹션 부품 갈아 끼우기(v1.17): 섹션 종류(벌스·후렴…)마다 코드 시드·멜로디 시드가 따로 있어, 한 섹션만 바꾸거나 고정할 수 있다 ── */
 const rnd=()=>Math.floor(Math.random()*1e9)>>>0;
 const KEYS=['C','C♯','D','E♭','E','F','F♯','G','A♭','A','B♭','B'],FLATK=[5,10,3,8,1,6];
@@ -2327,7 +2350,8 @@ $('#newSong').addEventListener('click',()=>{if(!params)return;const p=Object.ass
 /* 위쪽 ‘코드부터 다시’·‘멜로디만 다시’: 고정한 섹션은 그대로 */
 $('#reMel').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L].m=rnd();build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:rnd(),secSeeds:sd}),true);showSec()});
 $('#reHarm').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L]={h:rnd(),m:rnd()};build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd}),true);showSec()});
-$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed,secSeeds:song.secSeeds});
+const recipe=()=>JSON.parse(JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed,secSeeds:song.secSeeds}));
+$('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify(recipe());
   try{await navigator.clipboard.writeText(rec);$('#status').textContent='레시피를 복사했습니다. 같은 값으로 엔진을 돌리면 같은 곡이 나옵니다.'}catch(_){$('#status').textContent='복사가 막혀 있습니다. 레시피: '+rec}});
 /* ── 내보내기: Claude 아티팩트에서는 downloads 기능으로, 그 밖(GitHub 데모 등)은 브라우저 다운로드로 ── */
 const baseName=()=>'songsketch-'+song.genre+'-'+song.seed;
@@ -2345,7 +2369,84 @@ $('#mp3Btn').addEventListener('click',async()=>{if(!song||exporting)return;
     await saveFile(baseName()+'.mp3',r.blob,'MP3를 저장했습니다 ('+fmt(r.seconds)+', '+mb+'MB, '+how+(Object.values(muted).some(Boolean)?', 꺼 둔 트랙 제외':'')+').')}
   catch(e){st.textContent='MP3를 만들지 못했습니다: '+(e&&e.message||e)}
   finally{exporting=false;for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=!song;setIcon();draw()}});
-if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{})}
+/* PDF 악보(v1.22): MusicXML을 악보 모듈(OpenSheetMusicDisplay + jsPDF, 누를 때만 받음)로 그려 A4 PDF로 */
+const SCORE_MOD='./vendor/score/songsketch_score.js?v=1.22';
+function loadScore(){return window.SongSketchScore?Promise.resolve(window.SongSketchScore):new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=new URL(SCORE_MOD,document.baseURI).href;sc.onload=()=>window.SongSketchScore?ok(window.SongSketchScore):no(new Error('악보 모듈이 비어 있습니다'));sc.onerror=()=>no(new Error('악보 모듈을 받지 못했습니다'));document.head.append(sc)})}
+$('#pdfBtn').addEventListener('click',async()=>{if(!song||exporting)return;const st=$('#status'),cur=song;$('#pdfBtn').disabled=true;st.textContent='PDF 악보 만드는 중… (처음 한 번 악보 모듈 약 2MB)';
+  try{const m=await loadScore();const r=await m.scorePdf(ss.toMusicXml(cur));await saveFile(baseName()+'.pdf',r.blob,'PDF 악보를 저장했습니다 ('+r.pages+'쪽, 멜로디 + 코드).')}
+  catch(e){st.textContent='PDF 악보를 만들지 못했습니다: '+(e&&e.message||e)}finally{$('#pdfBtn').disabled=!song}});
+
+/* ── 마디 평가·저장한 곡(v1.22) ──
+   마디를 여러 개 골라 👍/👎. 이어진 마디끼리 한 묶음으로, 첫 마디의 첫 코드부터 순서대로 코드 변화(도수·이름·박 위치)를 남긴다.
+   ‘♡ 저장’ 곡은 레시피(시드)로 저장 → 같은 곡을 그대로 다시 만들어 이어 듣기. 이 브라우저(localStorage)에 두고,
+   Claude 아티팩트에서는 db에도 남겨 Claude가 읽을 수 있다. 다른 기기·GitHub 데모 기록은 ‘기록 내보내기’ 파일로 */
+const MK='songsketch.marks.v1';let marks={ratings:[],songs:[]},mdb=null;
+try{const v=JSON.parse(localStorage.getItem(MK)||'null');if(v&&Array.isArray(v.ratings)&&Array.isArray(v.songs))marks=v}catch(_){}
+const saveLocal=()=>{try{localStorage.setItem(MK,JSON.stringify(marks))}catch(_){}};
+const uid=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8);
+const sigOf=r=>[r.genre,r.seed,r.harmSeed,r.melSeed,JSON.stringify(r.secSeeds||{}),r.tonic,r.mode,r.tempo,r.harmony||'',r.melody||''].join('|');
+const curSig=()=>song?sigOf(recipe()):'';
+const RN=['I','♭II','II','♭III','III','IV','♯IV','V','♭VI','VI','♭VII','VII'],m12=x=>((x%12)+12)%12;
+function roman(c){const ton=song.mode==='minor'?9:0,q=c.q||'M',lo=q[0]==='m'||q==='dim';let r=RN[m12(c.deg-ton)];if(lo)r=r.toLowerCase();
+  r+=q==='M'||q==='m'?'':q==='dim'?'°':q[0]==='m'?q.slice(1):q;if(c.bass!==null&&c.bass!==undefined)r+='/'+RN[m12(c.deg+c.bass-ton)];return r}
+function runsOf(arr){const out=[];for(const b of [...arr].sort((x,y)=>x-y)){const r=out[out.length-1];if(r&&b===r[r.length-1]+1)r.push(b);else out.push([b])}return out}
+function runInfo(run){const t0=run[0]*16,t1=(run[run.length-1]+1)*16;
+  const chords=song.chords.filter(c=>c.t<t1&&c.t+c.d>t0).map(c=>{const st=Math.max(c.t,t0),sh=c.sec.shift||0;return{at:st-t0,d:Math.min(c.t+c.d,t1)-st,name:ss.chordName(c.c,song.keyRef+sh),roman:roman(c.c),deg:c.c.deg,q:c.c.q,bass:c.c.bass===undefined?null:c.c.bass,shift:sh}});
+  const roles=run.map(b=>{const s=song.secs.find(x=>b>=x.b0&&b<x.b0+x.n);return s?s.label:''});
+  return{bars:run.map(b=>b+1),roles,chords,prog:chords.map(c=>c.roman).filter((v,i,a)=>v!==a[i-1]).join(' – '),names:chords.map(c=>c.name).filter((v,i,a)=>v!==a[i-1]).join(' – ')}}
+function barMark(bi){const sg=curSig();let m=null;for(const r of marks.ratings)if(r.sig===sg&&r.bars.includes(bi+1))m=r.rating;return m}
+function togglePick(bi){picked.has(bi)?picked.delete(bi):picked.add(bi);const d=barEls[bi];if(d){d.classList.toggle('pick',picked.has(bi));d.setAttribute('aria-pressed',String(picked.has(bi)))}showPick()}
+function showPick(){const on=!!(song&&picked.size);$('#barBar').hidden=!on;if(!on)return;
+  const runs=runsOf(picked).map(runInfo),info=$('#barInfo');info.replaceChildren();
+  const b=document.createElement('b');b.textContent=runs.map(r=>r.bars.length>1?r.bars[0]+'–'+r.bars[r.bars.length-1]+'마디':r.bars[0]+'마디').join(', ')+' 선택';
+  const sm=document.createElement('small');sm.textContent=runs.map(r=>r.names+'  ('+r.prog+')').join('  ·  ');info.append(b,sm)}
+async function dbPut(col,x){if(!mdb)return;try{await mdb.doc(col+'/'+x.id).set(x)}catch(_){}}
+async function dbDel(col,id){if(!mdb)return;try{await mdb.doc(col+'/'+id).delete()}catch(_){}}
+function rate(kind){if(!song||!picked.size)return;const rec=recipe(),sg=sigOf(rec),bars=[...picked].sort((a,b)=>a-b).map(b=>b+1);
+  for(const r of marks.ratings.filter(r=>r.sig===sg&&r.bars.join()===bars.join())){marks.ratings.splice(marks.ratings.indexOf(r),1);dbDel('ratings',r.id)}
+  const x={id:uid(),at:new Date().toISOString(),rating:kind,sig:sg,bars,song:{title:song.title,genre:song.genre,genreName:song.genreName,mode:song.mode,key:keyOf(0),tempo:song.tempo,copyRef:song.copyRef||0},runs:runsOf(picked).map(runInfo),recipe:rec};
+  marks.ratings.push(x);saveLocal();dbPut('ratings',x);picked.clear();renderChart();showPick();renderSaved();draw();
+  $('#status').textContent=(kind==='like'?'👍 좋아요':'👎 별로')+'로 남겼습니다: '+x.runs.map(r=>r.names).join(' · ')}
+$('#barLike').addEventListener('click',()=>rate('like'));$('#barDis').addEventListener('click',()=>rate('dislike'));
+$('#barClear').addEventListener('click',()=>{picked.clear();renderChart();showPick();draw()});
+$('#barPlay').addEventListener('click',()=>{if(!song||!picked.size)return;plOff();play(Math.min(...picked)*16*spb())});
+function setFav(){const on=!!(song&&marks.songs.some(x=>x.sig===curSig()));$('#favBtn').textContent=on?'♥ 저장됨':'♡ 저장';$('#favBtn').setAttribute('aria-pressed',String(on))}
+$('#favBtn').addEventListener('click',()=>{if(!song)return;const rec=recipe(),sg=sigOf(rec),had=marks.songs.find(x=>x.sig===sg);
+  if(had){marks.songs.splice(marks.songs.indexOf(had),1);dbDel('songs',had.id);$('#status').textContent='저장한 곡에서 뺐습니다.'}
+  else{const x={id:uid(),at:new Date().toISOString(),sig:sg,title:song.title,genre:song.genre,genreName:song.genreName,key:keyOf(0),tempo:song.tempo,bars:song.bars,recipe:rec};marks.songs.push(x);dbPut('songs',x);$('#status').textContent='‘저장한 곡’에 넣었습니다.'}
+  saveLocal();setFav();renderSaved()});
+const pl={on:false,i:-1};
+function plOff(){pl.on=false;$('#plStop').hidden=true;$('#plPlay').hidden=false}
+function openSaved(i,auto){const x=marks.songs[i];if(!x)return;pl.i=i;build(Object.assign({},x.recipe),false,auto);if(song){const msg=(auto?'이어 듣기 '+(i+1)+'/'+marks.songs.length+' · ':'')+x.title;play(0).then(()=>{$('#status').textContent=msg});renderSaved()}}
+function plNext(){if(!pl.on)return;const n=pl.i+1;if(n>=marks.songs.length){plOff();$('#status').textContent='저장한 곡을 끝까지 들었습니다.';renderSaved();return}openSaved(n,true)}
+$('#plPlay').addEventListener('click',()=>{if(!marks.songs.length)return;pl.on=true;$('#plStop').hidden=false;$('#plPlay').hidden=true;openSaved(0,true)});
+$('#plStop').addEventListener('click',()=>{plOff();stop();renderSaved()});
+function renderSaved(){const L=$('#plist');L.replaceChildren();const n=marks.songs.length,rl=marks.ratings.filter(r=>r.rating==='like').length,rd=marks.ratings.length-rl;
+  $('#savedN').textContent=n+'곡 · 마디 평가 👍'+rl+' 👎'+rd;$('#plPlay').disabled=!n;const sg=curSig();
+  marks.songs.forEach((x,i)=>{const li=document.createElement('li');if(x.sig===sg)li.className='on';
+    const a=document.createElement('div');const t=document.createElement('div');t.className='t';t.textContent=(i+1)+'. '+x.title;
+    const nr=marks.ratings.filter(r=>r.sig===x.sig),nl=nr.filter(r=>r.rating==='like').length;
+    const m=document.createElement('div');m.className='m';m.textContent=[x.bars+'마디',(x.recipe.prompt||'').slice(0,24),nr.length?'마디 평가 👍'+nl+' 👎'+(nr.length-nl):'',new Date(x.at).toLocaleString('ko-KR',{month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})].filter(Boolean).join(' · ');a.append(t,m);
+    const bx=document.createElement('div');bx.className='b';const bp=document.createElement('button');bp.className='btn';bp.textContent='▶';bp.title='이 곡 다시 만들어 재생';bp.setAttribute('aria-label',x.title+' 재생');bp.addEventListener('click',()=>{plOff();openSaved(i,false)});
+    const bd=document.createElement('button');bd.className='btn';bd.textContent='✕';bd.title='목록에서 빼기';bd.setAttribute('aria-label',x.title+' 빼기');bd.addEventListener('click',()=>{marks.songs.splice(i,1);dbDel('songs',x.id);saveLocal();setFav();renderSaved()});
+    bx.append(bp,bd);li.append(a,bx);L.append(li)})}
+$('#mkExport').addEventListener('click',()=>{const d=new Date(),nm='songsketch-기록-'+d.getFullYear()+String(d.getMonth()+1).padStart(2,'0')+String(d.getDate()).padStart(2,'0')+'.json';
+  saveFile(nm,new Blob([JSON.stringify({app:'songsketch',v:1,exported:d.toISOString(),ratings:marks.ratings,songs:marks.songs},null,1)],{type:'application/json'}),'기록을 내보냈습니다 (마디 평가 '+marks.ratings.length+'개, 저장한 곡 '+marks.songs.length+'곡). 이 파일을 Claude에게 보내면 평가를 분석할 수 있어요.')});
+$('#mkImpL').addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();$('#mkImport').click()}});
+$('#mkImport').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;
+  try{const v=JSON.parse(await f.text());if(!v||!Array.isArray(v.ratings)||!Array.isArray(v.songs))throw new Error('곡 스케치 기록 파일이 아닙니다');let a=0,b=0;
+    const hr=new Set(marks.ratings.map(x=>x.id)),hs=new Set(marks.songs.map(x=>x.id)),hsig=new Set(marks.songs.map(x=>x.sig));
+    for(const x of v.ratings)if(x&&x.id&&typeof x.sig==='string'&&Array.isArray(x.bars)&&!hr.has(x.id)){marks.ratings.push(x);dbPut('ratings',x);a++}
+    for(const x of v.songs)if(x&&x.id&&x.recipe&&typeof x.sig==='string'&&!hs.has(x.id)&&!hsig.has(x.sig)){marks.songs.push(x);dbPut('songs',x);b++}
+    saveLocal();setFav();renderSaved();if(song){renderChart();draw()}$('#status').textContent='기록을 가져왔습니다: 마디 평가 '+a+'개, 저장한 곡 '+b+'곡.'}
+  catch(e){$('#status').textContent='가져오지 못했습니다: '+(e&&e.message||e)}});
+/* Claude 아티팩트: db(ratings·songs)와 합치기 — 읽기가 끝난 뒤에만 이 브라우저에만 있던 기록을 올린다 */
+async function dbSync(){try{const d=await window.claude.use('db');if(!d)return;
+  for(const col of ['ratings','songs']){const snap=await d.collection(col).get();if(snap.metadata&&snap.metadata.fromCache)continue;const have=new Map(marks[col].map(x=>[x.id,x])),inDb=new Set();
+    for(const doc of snap.docs){inDb.add(doc.id);const x=doc.data();if(x&&x.id&&!have.has(x.id))marks[col].push(JSON.parse(JSON.stringify(x)))}
+    mdb=d;for(const x of marks[col])if(!inDb.has(x.id))await dbPut(col,x)}
+  mdb=d;marks.songs.sort((a,b)=>a.at<b.at?-1:1);saveLocal();setFav();renderSaved();if(song){renderChart();draw()}}catch(_){}}
+if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});dbSync()}
 document.addEventListener('keydown',ev=>{if(ev.code==='Space'&&!/TEXTAREA|INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)&&song){ev.preventDefault();$('#playBtn').click()}});
 build(Object.assign(readOpts(),{seed:20261211}));
 }
