@@ -1070,12 +1070,46 @@ const SongSketch = (() => {
   };
   /* 현악 오스티나토 무늬(한 박 4칸 또는 8칸 순환): R 근음 · F 5도 · O 옥타브 · T 3음 */
   const OSTI = [['R', 'F', 'O', 'F'], ['R', 'O', 'F', 'O'], ['R', 'T', 'F', 'O'], ['O', 'F', 'T', 'F'], ['R', 'F', 'O', 'R', 'F', 'O', 'F', 'O'], ['R', 'F', 'R', 'O'], ['T', 'F', 'O', 'F', 'T', 'F', 'O', 'T']];
+  /* 반주 무늬 묶음 2(v1.23, 규칙): 피아노 분산화음(arp)·왼손 분산(lhArp)·팝·발라드 베이스도 곡마다 낮은/높은 에너지 무늬를 따로 뽑는다.
+     [시작 16분, 길이, 사다리 칸(아래부터 화음 구성음) | 'C' 화음 한꺼번에] — 서정 판타지가 늘 '도미솔솔솔미도미', 발라드가 늘 같은 분산으로 시작하던 것 */
+  const ARP_FIG = [
+    [[0, 3, 0], [2, 3, 1], [4, 3, 2], [6, 3, 3], [8, 3, 2], [10, 3, 1], [12, 3, 0], [14, 3, 1]],   /* 1 3 5 8 5 3 (지금까지) */
+    [[0, 3, 0], [2, 3, 1], [4, 3, 2], [6, 3, 3], [8, 3, 0], [10, 3, 1], [12, 3, 2], [14, 3, 3]],   /* 올라가기만 */
+    [[0, 3, 0], [2, 3, 2], [4, 3, 1], [6, 3, 2], [8, 3, 0], [10, 3, 2], [12, 3, 1], [14, 3, 2]],   /* 알베르티(아래·위·가운데·위) */
+    [[0, 3, 0], [2, 3, 2], [4, 3, 4], [6, 3, 2], [8, 3, 0], [10, 3, 2], [12, 3, 4], [14, 3, 2]],   /* 넓게(1 5 10 5) */
+    [[0, 5, 0], [4, 5, 1], [8, 5, 2], [12, 5, 3]],                                                 /* 4분 분산 */
+    [[0, 8, 'C'], [8, 3, 1], [10, 3, 2], [12, 3, 3], [14, 3, 4]],                                  /* 첫 박 화음 + 올라가는 8분 */
+    [[0, 4, 0], [3, 4, 1], [6, 3, 2], [8, 4, 0], [11, 4, 1], [14, 3, 3]],                         /* 3+3+2 */
+    [[0, 6, 'C'], [6, 2, 'C'], [8, 8, 'C']]                                                        /* 블록 화음(점4분·8분·2분) */
+  ];
+  const LH_FIG = [
+    [[0, 8, 0], [2, 4, 1], [4, 4, 2], [6, 4, 3], [8, 4, 4], [10, 4, 3], [12, 4, 2], [14, 4, 1]],   /* 1 5 10 8 12 8 10 5 (지금까지) */
+    [[0, 8, 0], [2, 4, 1], [4, 4, 3], [6, 4, 2], [8, 4, 0], [10, 4, 1], [12, 4, 3], [14, 4, 2]],   /* 1 5 8 10 되풀이 */
+    [[0, 12, 0], [4, 6, 1], [6, 6, 2], [8, 8, 3], [12, 4, 4]],                                     /* 느린 펼침 */
+    [[0, 16, 0], [4, 4, 'U'], [8, 4, 'U'], [12, 4, 'U']],                                          /* 긴 근음 + 위 화음 4분 */
+    [[0, 8, 0], [2, 6, 2], [4, 4, 4], [8, 8, 1], [10, 6, 3], [12, 4, 5]]                           /* 넓은 두 묶음 */
+  ];
+  const POPB = {
+    low: [[[0, 4, 0], [4, 4, 0], [8, 4, 0], [12, 4, 7]], [[0, 8, 0], [8, 8, 7]], [[0, 6, 0], [6, 2, 0], [8, 6, 0], [14, 2, 7]], [[0, 2, 0], [2, 2, 0], [4, 2, 0], [6, 2, 12], [8, 2, 0], [10, 2, 0], [12, 2, 0], [14, 2, 0]]],
+    high: [[[0, 2, 0], [2, 2, 0], [4, 2, 0], [6, 2, 12], [8, 2, 0], [10, 2, 0], [12, 2, 0], [14, 2, 12]], [[0, 3, 0], [3, 3, 0], [6, 2, 12], [8, 3, 0], [11, 3, 0], [14, 2, 7]], [[0, 4, 0], [4, 2, 0], [6, 2, 7], [8, 4, 0], [12, 2, 12], [14, 2, 7]], [[0, 2, 0], [2, 2, 12], [4, 2, 0], [6, 2, 12], [8, 2, 0], [10, 2, 12], [12, 2, 0], [14, 2, 7]]]
+  };
+  const BALB = {
+    low: [[[0, 16, 0]], [[0, 8, 0], [8, 8, 0]], [[0, 8, 0], [8, 8, 7]], [[0, 12, 0], [12, 4, 7]]],
+    high: [[[0, 6, 0], [6, 2, 0], [8, 8, 0]], [[0, 6, 0], [6, 2, 12], [8, 6, 0], [14, 2, 7]], [[0, 4, 0], [4, 4, 7], [8, 4, 12], [12, 4, 7]], [[0, 8, 0], [8, 6, 7], [14, 2, 12]]]
+  };
+  /* 곡 시작 편성(v1.23, 규칙): 첫 섹션 앞 2~4마디를 곡마다 다르게 — 그대로 / 길게 끄는 화음으로 / 베이스 늦게 / 박자 첫머리만 */
+  const OPENINGS = [['full', 0.35], ['soft', 0.25], ['lateBass', 0.2], ['thin', 0.2]];
   function arrange(rf, song, G) {
     const T = { melody: [], keys: [], bass: [], pad: [], drums: [] };
     /* 곡마다 무늬 고르기: 벌스·인트로(낮은 에너지)와 후렴(높은 에너지)이 서로 다르게 */
     const rs = mulberry32((Math.imul(song.seed, 0x9e3779b1) ^ song.harmSeed ^ 0x6a09e667) >>> 0), pickI = (n, not) => { let i = Math.floor(rs() * n); if (i === not) i = (i + 1 + Math.floor(rs() * (n - 1))) % n; return i; };
     const bLo = pickI(BASS_DRIVE.low.length), bHi = pickI(BASS_DRIVE.high.length, bLo === 0 ? 0 : -1);
     const oHi = pickI(OSTI.length), oLo = pickI(OSTI.length, oHi), oLoMode = Math.floor(rs() * 3);   /* 낮은 에너지 현악: 0 8분 무늬 · 1 4분 무늬 · 2 길게 끄는 화음 */
+    const aLo = pickI(ARP_FIG.length), aHi = pickI(ARP_FIG.length, aLo), lLo = pickI(LH_FIG.length), lHi = pickI(LH_FIG.length, lLo);
+    const pbLo = pickI(POPB.low.length), pbHi = pickI(POPB.high.length), blLo = pickI(BALB.low.length), blHi = pickI(BALB.high.length);
+    const opening = (() => { let x = rs() * OPENINGS.reduce((a, o) => a + o[1], 0); for (const [k, w] of OPENINGS) { if ((x -= w) < 0) return k; } return 'full'; })();
+    const figPush = (fig, bt, bl, ladder, chordV, vel, velHead) => { for (const [t, d, i] of fig) if (t < bl) { const p = i === 'C' ? null : i === 'U' ? 'U' : ladder[Math.min(i, ladder.length - 1)];
+      if (p === 'U') T.keys.push({ t: bt + t, d: Math.min(d, bl - t), p: null, chord: chordV, v: vel }); else if (p === null) T.keys.push({ t: bt + t, d: Math.min(d, bl - t), p: null, chord: chordV, v: vel + 0.04 }); else T.keys.push({ t: bt + t, d: Math.min(d, bl - t), p, v: t === 0 ? velHead : vel }); } };
     let r = null, curSec = null;   /* 섹션마다 따로 뽑은 난수(한 섹션을 바꿔도 다른 섹션 반주 무늬는 그대로) */
     const keyRefAt = t => song.keyRef + (song.secs.find(s => t >= s.b0 * 16 && t < (s.b0 + s.n) * 16) || {}).shift || 0;
     let prevV = null;
@@ -1089,11 +1123,15 @@ const SongSketch = (() => {
       const push = (arr, t, d, p, vel) => { if (d > 0 && t < T0 + D) arr.push(p === null ? { t, d: Math.min(d, T0 + D - t), p: null, chord: v, v: vel } : { t, d: Math.min(d, T0 + D - t), p, v: vel }); };
       /* 반주 */
       for (const [bt, bl] of bars) {
-        if (G.comp === 'arp') { const seq = [bass + 12, v[1], v[2], v[v.length - 1] + (e > 0.75 ? 12 : 0), v[2], v[1]]; const step = e > 0.8 ? 2 : 2; for (let k = 0; k < bl; k += step) push(T.keys, bt + k, step + 1, seq[(k / step) % seq.length], 0.42 + 0.2 * e); }
+        if (G.comp === 'arp') { /* 곡마다 고른 분산 무늬(ARP_FIG) — 사다리: 근음(옥타브 위)·화음 구성음·맨 위 한 옥타브 위 */
+          const up = v.filter(x => x > bass + 12), lad = [bass + 12, ...up, ...up.map(x => x + 12)].slice(0, 6);
+          figPush(ARP_FIG[e >= 0.7 ? aHi : aLo], bt, bl, lad, v, 0.42 + 0.2 * e, 0.48 + 0.2 * e); }
         else if (G.comp === 'piano8') { const hits = e > 0.75 ? [0, 4, 6, 8, 12, 14] : [0, 6, 8, 14]; for (const h of hits) if (h < bl) push(T.keys, bt + h, h % 4 === 2 ? 2 : 3, null, 0.38 + 0.2 * e); }
         else if (G.comp === 'epStab') { for (const h of (e > 0.7 ? [0, 3, 6, 10, 13] : [2, 6, 10, 14])) if (h < bl) push(T.keys, bt + h, 2, null, 0.4 + 0.2 * e); }
         else if (G.comp === 'saw') { push(T.pad, bt, bl, null, 0.25 + 0.25 * e); if (e > 0.6) for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, 1, [v[0] + 12, v[1] + 12, v[2] + 12, v[1] + 12][(k / 2) % 4], 0.3 + 0.2 * e); }
-        else if (G.comp === 'lhArp') { const seq = [bass, bass + 7, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 12, bass + 19, bass + 12, bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), bass + 7]; for (let k = 0; k < bl; k += 2) push(T.keys, bt + k, k === 0 ? 8 : 4, seq[(k / 2) % 8], k === 0 ? 0.5 : 0.34); }
+        else if (G.comp === 'lhArp') { /* 곡마다 고른 왼손 분산(LH_FIG) — 사다리: 근음·5도·10도·옥타브·12도·15도 */
+          const th = bass + 16 - (Q[ch.c.q].includes(3) ? 1 : 0), lad = [bass, bass + 7, th, bass + 12, bass + 19, bass + 24];
+          figPush(LH_FIG[e >= 0.7 ? lHi : lLo], bt, bl, lad, v, 0.34, 0.5); }
         else if (G.comp === 'pad') push(T.pad, bt, bl, null, 0.35);
         else if (G.comp === 'ostinato') {
           /* 현악 오스티나토(규칙): 곡마다 고른 무늬(OSTI) — 높은 에너지 16분, 낮은 에너지는 8분·4분 무늬 또는 길게 끄는 화음 */
@@ -1150,8 +1188,9 @@ const SongSketch = (() => {
       /* 베이스 */
       if (G.bass) for (const [bt, bl] of bars) {
         const P = (t, d, p, vel) => push(T.bass, bt + t, d, p, vel);
-        if (G.bass === 'ballad') { if (e < 0.6) P(0, Math.min(bl, 8), bass, 0.6), (bl > 8 && P(8, bl - 8, bass, 0.5)); else { P(0, 6, bass, 0.65); P(6, 2, bass, 0.45); P(8, 8, bass + (r() < 0.3 ? 7 : 0), 0.55); } }
-        else if (G.bass === 'pop') { for (let k = 0; k < bl; k += 2) P(k, 2, bass + (k === 6 || k === 14 ? (r() < 0.4 ? 12 : 0) : 0), k % 4 === 0 ? 0.62 : 0.48); }
+        if (G.bass === 'ballad' || G.bass === 'pop') { /* 곡마다 고른 무늬(BALB·POPB) — 발라드 경계 0.6, 팝 0.7 */
+          const sl = ch.c.bass !== null && ch.c.bass !== undefined, B = G.bass === 'ballad' ? BALB : POPB, hi = e >= (G.bass === 'ballad' ? 0.6 : 0.7);
+          for (const [t, d, iv] of B[hi ? 'high' : 'low'][G.bass === 'ballad' ? (hi ? blHi : blLo) : (hi ? pbHi : pbLo)]) if (t < bl) P(t, Math.min(d, bl - t), bass + (sl && iv === 7 ? 12 : iv), t % 8 === 0 ? 0.62 : 0.5); }
         else if (G.bass === 'funk') { for (const [t, d, iv] of [[0, 3, 0], [3, 2, 12], [6, 2, 0], [8, 3, 0], [11, 2, 7], [14, 2, 12]]) if (t < bl && (e > 0.5 || t % 8 === 0)) P(t, d, bass + iv, t % 8 === 0 ? 0.66 : 0.5); }
         else if (G.bass === 'offbeat') { for (const t of [2, 6, 10, 14]) if (t < bl) P(t, 2, bass + (t === 6 ? 12 : 0), 0.6); if (e > 0.8) P(0, 1, bass, 0.5); }
         else if (G.bass === 'drone') P(0, bl, bass - 12, 0.45);
@@ -1244,7 +1283,19 @@ const SongSketch = (() => {
       if (lastBar && s.role !== 'outro' && e > 0.4 && !['heartbeat', 'pulse', 'march', 'anthem'].includes(G.drums)) for (const t of (G.drums === 'dance' ? [8, 10, 12, 13, 14, 15] : [12, 13, 14, 15])) D(t, 'snare', 0.3 + (t - 8) * 0.05);
     }
     T.drums.sort((a, b) => a.t - b.t);
-    if (G.bassOct) for (const n of T.bass) n.p += G.bassOct;   /* 베이스 트랙만 옥타브 옮기기(반주 오스티나토는 그대로) */
+    if (G.bassOct) for (const n of T.bass) n.p += G.bassOct;
+    /* 곡 시작 편성(OPENINGS): 첫 섹션 앞 2마디(8마디 이상이면 4마디) */
+    { const s0 = song.secs[0], a = s0.b0 * 16, z = a + Math.min(s0.n >= 8 ? 4 : 2, s0.n) * 16, inR = n => n.t >= a && n.t < z;
+      if (opening === 'soft' && T.keys.length) {   /* 반주를 마디마다 길게 끄는 화음 하나로 */
+        const byBar = {}; for (const n of T.keys) if (inR(n)) (byBar[Math.floor(n.t / 16)] = byBar[Math.floor(n.t / 16)] || new Set()).add(...(n.p === null ? n.chord : [n.p]));
+        T.keys = T.keys.filter(n => !inR(n));
+        for (const [b, ps] of Object.entries(byBar)) { const c = [...ps].sort((x, y) => x - y).filter((x, i, arr) => i === 0 || x - arr[i - 1] >= 2).slice(0, 5); T.keys.push({ t: b * 16, d: 16, p: null, chord: c, v: 0.36 }); }
+        T.keys.sort((x, y) => x.t - y.t); }
+      else if (opening === 'lateBass') T.bass = T.bass.filter(n => !inR(n));
+      else if (opening === 'thin') T.keys = T.keys.filter(n => !inR(n) || n.t % 8 === 0);
+      song.opening = opening;
+      /* 마디 평가에 같이 남길 반주 규칙 표식(v1.23) — 어떤 무늬가 좋아요를 받는지 셀 수 있게 */
+      song.arrTags = { opening, comp: G.comp, bass: G.bass, arp: [aLo, aHi], lh: [lLo, lHi], pop: [pbLo, pbHi], bal: [blLo, blHi], drive: [bLo, bHi], osti: [oLo, oHi, oLoMode] }; }   /* 베이스 트랙만 옥타브 옮기기(반주 오스티나토는 그대로) */
     return T;
   }
 
