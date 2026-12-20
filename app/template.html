@@ -150,6 +150,9 @@ button,select,input,textarea{font:inherit;color:inherit}
 .bar.pick{background:#fff0c2;border-color:#b07a00;color:#2e2100;box-shadow:inset 0 0 0 1px #b07a00}
 .bar.pick small{color:#5c4400}
 .bar .mk{position:absolute;right:5px;top:3px;font-size:11px;line-height:1}
+.bar.kept{border:2px dashed var(--blue)}.bar .lk{position:absolute;right:5px;bottom:4px;font-size:10px;line-height:1}
+.btn.keepb{background:#e3ebff;color:#14307a;box-shadow:0 4px 0 #9fb3e8}
+#keepInfo{display:flex;flex-wrap:wrap;gap:8px;align-items:center;color:var(--ink)}#keepInfo .btn{min-height:36px;padding:0 12px;font-size:13px}
 .bar.now{border-color:var(--mintDk);box-shadow:inset 0 0 0 1px var(--mintDk);background:var(--mint);color:var(--onMint);font-weight:600}
 .bar.now::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:var(--p,0%);background:var(--onMint)}
 .bar.now small{color:var(--onMint)}
@@ -257,7 +260,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
 
   <section class="card2"><div class="twocol">
     <div><h2 style="font-size:20px;margin:0 0 12px">코드 차트</h2>
-      <div class="secbar" id="secBar"><div class="hint" id="secHint">마디를 누르면 여러 마디를 골라 👍 좋아요·👎 별로를 남길 수 있어요. 섹션 이름을 누르면 그 섹션만 다시 만들거나 고정할 수 있어요.</div>
+      <div class="secbar" id="secBar"><div class="hint" id="keepInfo" hidden></div><div class="hint" id="secHint">마디를 누르면 여러 마디를 골라 👍 좋아요·👎 별로를 남기거나 ‘🔒 이 마디 남기고 새로’로 그 마디만 두고 다시 만들 수 있어요. 왼쪽 색 칸(섹션 이름)을 누르면 그 섹션만 다시 만들거나 고정할 수 있어요.</div>
         <div class="info" id="secInfo" hidden></div>
         <div class="row" id="secActs" hidden>
           <button class="btn" id="secRe" title="이 섹션(같은 이름의 반복 포함)의 코드와 멜로디를 새로">이 섹션 다시</button>
@@ -267,7 +270,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
           <button class="btn" id="secOff">선택 해제</button>
         </div></div>
       <div class="secbar" id="barBar" hidden><div class="info" id="barInfo"></div>
-        <div class="row"><button class="btn primary" id="barLike">👍 좋아요</button><button class="btn warm" id="barDis">👎 별로</button><button class="btn" id="barPlay">▶ 여기부터</button><button class="btn" id="barClear">선택 해제</button></div></div>
+        <div class="row"><button class="btn primary" id="barLike">👍 좋아요</button><button class="btn warm" id="barDis">👎 별로</button><button class="btn keepb" id="barKeep" title="고른 마디의 코드·멜로디는 그대로 두고, 나머지를 그 멜로디를 모티브로 새로 만들기">🔒 이 마디 남기고 새로</button><button class="btn" id="barPlay">▶ 여기부터</button><button class="btn" id="barClear">선택 해제</button></div></div>
       <div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div></div>
     <div class="diag"><h2 style="font-size:20px;margin:0 0 12px">실제 대중가요와 비교</h2>
       <table><thead><tr><th>지표</th><th>이 곡</th><th id="refHead">참고 실측</th></tr></thead><tbody id="diag"><tr><td colspan="3" class="empty">—</td></tr></tbody></table>
@@ -307,7 +310,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
     </div></details></section>
 </div>
 </div>
-<footer class="foot"><div class="wrap"><b>곡 스케치 v1.26.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<footer class="foot"><div class="wrap"><b>곡 스케치 v1.27.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 <script id="engine">/*__ENGINE__*/</script>
 <script>
 {
@@ -438,13 +441,17 @@ function markBar(t16){
     if(el){el.classList.add('now');if(playing()){const cr=$('#chart').getBoundingClientRect(),r=el.getBoundingClientRect();
       if(cr.bottom>0&&cr.top<innerHeight&&(r.top<0||r.bottom>innerHeight))el.scrollIntoView({block:'center',behavior:'smooth'})}}}
   if(barEls[b])barEls[b].style.setProperty('--p',Math.round((t16/16-b)*100)+'%')}
+const isKept=(s,k)=>!!(params&&params.keep&&params.keep.some(x=>x.L===s.L&&x.k===k));
+function keepInfo(){const el=$('#keepInfo'),K=params&&params.keep||[];el.hidden=!K.length;el.replaceChildren();if(!K.length)return;
+  const t=document.createElement('span');const nPos=song?song.secs.reduce((a,x)=>a+K.filter(k=>k.L===x.L&&k.k<x.n).length,0):K.length;t.textContent='🔒 남긴 마디 '+K.length+'개'+(nPos>K.length?'(같은 섹션이 반복되는 자리까지 '+nPos+'곳)':'')+' — ‘코드부터 다시’·‘멜로디만 다시’를 눌러도 그대로예요.';const b=document.createElement('button');b.className='btn';b.type='button';b.textContent='모두 풀기';
+  b.addEventListener('click',()=>{params=Object.assign({},params);delete params.keep;keepInfo();renderChart();$('#status').textContent='남긴 마디를 풀었어요. 다음에 다시 만들 때는 모든 마디가 새로 나와요.'});el.append(t,b)}
 function renderChart(){
-  const ch=$('#chart');ch.replaceChildren();barEls=[];nowBar=-1;
+  const ch=$('#chart');ch.replaceChildren();barEls=[];nowBar=-1;keepInfo();
   for(const s of song.secs){const row=document.createElement('div');row.className='sec'+(sel&&s.L===sel?' sel':sel&&!song.secSeeds[sel]?'':'');const b=document.createElement('b');b.textContent=(locked.has(s.L)?'🔒 ':'')+s.label+' · '+s.n+'마디'+(s.shift?' ↑'+s.shift:'');b.style.background='var(--r-'+s.role+')';if(s.role==='chorus')b.style.color='#0b2a1a';
     b.tabIndex=0;b.setAttribute('role','button');b.addEventListener('click',()=>pickSec(s));b.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();pickSec(s)}});
     const bars=document.createElement('div');bars.className='bars';
     for(let k=0;k<s.n;k++){const bt=(s.b0+k)*16,cs=song.chords.filter(c=>c.t<bt+16&&c.t+c.d>bt);const d=document.createElement('div');d.className='bar';
-      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));const bi=s.b0+k;if(picked.has(bi))d.classList.add('pick');const mk=barMark(bi);if(mk){const e=document.createElement('span');e.className='mk';e.textContent=mk==='like'?'👍':'👎';d.append(e)}
+      const sm=document.createElement('small');sm.textContent=String(s.b0+k+1);d.append(sm,cs.map(c=>ss.chordName(c.c,song.keyRef+(s.shift||0))).join('  '));const bi=s.b0+k;if(picked.has(bi))d.classList.add('pick');if(isKept(s,k)){d.classList.add('kept');const e=document.createElement('span');e.className='lk';e.textContent='🔒';e.title='남긴 마디';d.append(e)}const mk=barMark(bi);if(mk){const e=document.createElement('span');e.className='mk';e.textContent=mk==='like'?'👍':'👎';d.append(e)}
       d.setAttribute('role','button');d.tabIndex=0;d.setAttribute('aria-pressed',String(picked.has(bi)));d.addEventListener('click',()=>togglePick(bi));d.addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();togglePick(bi)}});barEls[bi]=d;bars.append(d)}
     row.append(b,bars);ch.append(row)}
   const dg=song.diag,ref=dg.ref,tb=$('#diag');tb.replaceChildren();
@@ -514,7 +521,7 @@ $('#newSong').addEventListener('click',()=>{if(!params)return;const p=Object.ass
 /* 위쪽 ‘코드부터 다시’·‘멜로디만 다시’: 고정한 섹션은 그대로 */
 $('#reMel').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L].m=rnd();build(Object.assign({},params,{harmSeed:song.harmSeed,melSeed:rnd(),secSeeds:sd}),true);showSec()});
 $('#reHarm').addEventListener('click',()=>{if(!params)return;const sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L]={h:rnd(),m:rnd()};build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd}),true);showSec()});
-const recipe=()=>JSON.parse(JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed,secSeeds:song.secSeeds}));
+const recipe=()=>JSON.parse(JSON.stringify({prompt:params.prompt,genre:song.genre,mode:song.mode,tonic:song.tonic,tempo:song.tempo,length:params.length,keyChange:params.keyChange,ref:song.ref,melody:song.melodyMode,introDrums:song.introDrums,intro:song.intro||undefined,harmony:song.harmony!=='color'?song.harmony:undefined,lead:song.leadOverride?song.lead:undefined,seed:song.seed,harmSeed:song.harmSeed,melSeed:song.melSeed,secSeeds:song.secSeeds,keep:params.keep&&params.keep.length?params.keep:undefined}));
 $('#copyBtn').addEventListener('click',async()=>{if(!song)return;const rec=JSON.stringify(recipe());
   try{await navigator.clipboard.writeText(rec);$('#status').textContent='레시피를 복사했습니다. 같은 값으로 엔진을 돌리면 같은 곡이 나옵니다.'}catch(_){$('#status').textContent='복사가 막혀 있습니다. 레시피: '+rec}});
 /* ── 내보내기: Claude 아티팩트에서는 downloads 기능으로, 그 밖(GitHub 데모 등)은 브라우저 다운로드로 ── */
@@ -574,6 +581,17 @@ function rate(kind){if(!song||!picked.size)return;const rec=recipe(),sg=sigOf(re
   marks.ratings.push(x);saveLocal();dbPut('ratings',x);picked.clear();renderChart();showPick();renderSaved();draw();
   $('#status').textContent=(kind==='like'?'👍 좋아요':'👎 별로')+'로 남겼습니다: '+x.runs.map(r=>r.names).join(' · ')}
 $('#barLike').addEventListener('click',()=>rate('like'));$('#barDis').addEventListener('click',()=>rate('dislike'));
+/* 🔒 이 마디 남기고 새로(v1.27): 고른 마디의 코드·멜로디를 그 섹션 자리(L·k)로 넘기고 코드·멜로디 시드를 새로(고정 섹션은 그대로) — 엔진이 나머지를 그 멜로디를 모티브로 잇는다 */
+$('#barKeep').addEventListener('click',()=>{if(!song||!picked.size||!params)return;
+  const K=new Map((params.keep||[]).map(x=>[x.L+':'+x.k,x]));
+  for(const bi of [...picked].sort((a,b)=>a-b)){const s=song.secs.find(x=>bi>=x.b0&&bi<x.b0+x.n);if(!s)continue;const t0=bi*16,t1=t0+16,k=bi-s.b0;
+    K.set(s.L+':'+k,{L:s.L,k,shift:s.shift||0,ch:song.chords.filter(c=>c.t<t1&&c.t+c.d>t0).map(c=>({t:Math.max(0,c.t-t0),d:Math.min(c.t+c.d,t1)-Math.max(c.t,t0),c:JSON.parse(JSON.stringify(c.c))})),
+      mel:song.tracks.melody.filter(n=>n.t>=t0&&n.t<t1).map(n=>({t:n.t-t0,d:Math.min(n.d,t1-n.t),p:n.p,v:n.v}))})}
+  const first=Math.min(...picked),runs=runsOf(picked).map(runInfo),lbl=runs.map(r=>r.bars.length>1?r.bars[0]+'–'+r.bars[r.bars.length-1]+'마디':r.bars[0]+'마디').join(', ');
+  const s0=song.secs.find(x=>first>=x.b0&&first<x.b0+x.n),sd=allSeeds();for(const L in sd)if(!locked.has(L))sd[L]={h:rnd(),m:rnd()};
+  build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd,keep:[...K.values()]}),true);if(!song)return;
+  const msg=lbl+'을 남기고 나머지를 새로 만들었어요. 남긴 마디(🔒)는 그 섹션이 나올 때마다 그대로고, 그 멜로디를 모티브로 이어 붙였어요.';$('#status').textContent=msg;
+  const f=s0&&song.secs.find(x=>x.L===s0.L);if(f)play(f.b0*16*spb()).then(()=>{$('#status').textContent=msg+' — 그 섹션부터 재생 중'})});
 $('#barClear').addEventListener('click',()=>{picked.clear();renderChart();showPick();draw()});
 $('#barPlay').addEventListener('click',()=>{if(!song||!picked.size)return;plOff();play(Math.min(...picked)*16*spb())});
 function setFav(){const on=!!(song&&marks.songs.some(x=>x.sig===curSig()));$('#favBtn').textContent=on?'♥ 저장됨':'♡ 저장';$('#favBtn').setAttribute('aria-pressed',String(on))}

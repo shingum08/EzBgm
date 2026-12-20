@@ -1336,6 +1336,46 @@ const SongSketch = (() => {
   /* ── 코드톤 마무리 검사(규칙): 조립된 멜로디를 실제 코드(전조 반영)에 대고 다시 본다.
      ① 코드 밖 음은 박자 사이 · 8분음표 이하 · 온음계 · 앞뒤 음이 2반음 이내 코드톤일 때만 남기고(경과음·이웃음), 나머지는 가까운 코드톤으로 옮긴다.
      ② 코드가 바뀌는 지점을 2칸 이상 넘어가는 음이 새 코드의 코드톤이 아니면 바뀌는 지점에서 자른다. */
+  /* 남긴 마디 멜로디 + 모티브(v1.27, 규칙 — GRAMMAR §25):
+     ① 남긴 마디에는 그 멜로디를 그대로(섹션 전조만큼 옮겨서).
+     ② 남긴 마디 바로 다음 마디(같은 섹션, 남기지 않은 마디)는 남긴 마지막 마디의 리듬을 받아 코드 근음이 움직인 만큼 옮긴 반복진행(시퀀스)으로 잇는다.
+     ③ 다른 섹션에서는 프레이즈 안 같은 자리(마디 % 4)에 0.35 확률로 그 리듬·윤곽을 코드에 맞춰 옮겨 심는다(전체가 한 모티브에서 자란 느낌).
+     강박 코드톤은 뒤의 fitMelodyToChords가 맞춘다 */
+  function keepMelody(r, melody, form, keptAt, chords, regs, keyRef) {
+    const rootAt = t => { let c = chords[0]; for (const x of chords) { if (x.t <= t) c = x; else break; } return c.c.deg; };
+    const fold = (p, lo, hi) => { while (p < lo) p += 12; while (p > hi) p -= 12; return p; };
+    const put = (si, k, notes, dp) => {
+      const sc = form.secs[si], b0 = (sc.b0 + k) * 16;
+      for (let i = melody.length - 1; i >= 0; i--) if (melody[i].t >= b0 && melody[i].t < b0 + 16) melody.splice(i, 1);
+      for (const n of notes) melody.push({ t: b0 + n.t, d: Math.min(n.d, 16 - n.t), p: fold(n.p + dp + (sc.shift || 0), regs.lo + (sc.shift || 0) - 2, regs.hi + (sc.shift || 0) + 2), v: n.v || (0.6 + 0.25 * sc.energy), sec: si, bar: sc.b0 + k });
+    };
+    const motifs = [];
+    for (const [key, kb] of keptAt) { const [si, k] = key.split(':').map(Number); put(si, k, kb.mel.map(n => Object.assign({}, n, { p: n.p - (kb.shift || 0) })), 0); motifs.push({ si, k, kb }); }
+    const isKept = (si, k) => keptAt.has(si + ':' + k);
+    const done = new Set();
+    /* ② 시퀀스 */
+    for (const { si, k, kb } of motifs) {
+      const sc = form.secs[si], nk = k + 1;
+      if (nk >= sc.n || isKept(si, nk) || done.has(si + ':' + nk) || !kb.mel.length) continue;
+      const from = rootAt((sc.b0 + k) * 16), to = rootAt((sc.b0 + nk) * 16);
+      let dp = mod12(to - from); if (dp > 6) dp -= 12;
+      put(si, nk, kb.mel.map(n => Object.assign({}, n, { p: n.p - (kb.shift || 0) })), dp); done.add(si + ':' + nk);
+    }
+    /* ③ 다른 섹션 같은 자리 */
+    const byPos = {};
+    for (const m of motifs) (byPos[m.k % 4] = byPos[m.k % 4] || []).push(m);
+    form.secs.forEach((sc, si) => {
+      if (sc.role === 'intro' || sc.role === 'outro') return;
+      if (motifs.some(m => form.secs[m.si].L === sc.L)) return;   /* 남긴 마디가 있는 섹션은 ①②로 충분 */
+      for (let k = 0; k < sc.n; k++) {
+        const c = byPos[k % 4]; if (!c || done.has(si + ':' + k) || r() >= 0.35) continue;
+        const m = c[Math.floor(r() * c.length)], ms0 = form.secs[m.si];
+        if (!m.kb.mel.length || !melody.some(n => n.t >= (sc.b0 + k) * 16 && n.t < (sc.b0 + k + 1) * 16)) continue;   /* 원래 쉬던 마디는 그대로 쉰다 */
+        let dp = mod12(rootAt((sc.b0 + k) * 16) - rootAt((ms0.b0 + m.k) * 16)); if (dp > 6) dp -= 12;
+        put(si, k, m.kb.mel.map(n => Object.assign({}, n, { p: n.p - (m.kb.shift || 0) })), dp); done.add(si + ':' + k);
+      }
+    });
+  }
   function fitMelodyToChords(song, melody) {
     const chords = song.chords;
     const at = t => { let lo = 0, hi = chords.length - 1; while (lo < hi) { const mid = (lo + hi + 1) >> 1; if (chords[mid].t <= t) lo = mid; else hi = mid - 1; } return chords[lo]; };
@@ -1502,6 +1542,28 @@ const SongSketch = (() => {
         /* V7 앞 화음이 새 조의 ii·IV·I가 아니면(셋온음·반음으로 들어가면) V7 앞 반마디를 새 조 ii(단조 iv)로 */
         if (pv && !approachOK(pv.c, piv, 'piv')) { const a = approachChord(piv, 'piv', mode);
           if (pv.t + pv.d - 8 > pv.t && pv.sec === H.chords[pi].sec) { H.chords.splice(pi, 0, { t: pv.t + pv.d - 8, d: 8, c: a, sec: pv.sec }); pv.d -= 8; } else pv.c = a; } } }
+    /* 남긴 마디(v1.27): opts.keep = [{ L, k, ch: [{t, d, c}], mel: [{t, d, p, v}], shift }] — 섹션 글자 L의 k번째 마디 코드·멜로디를
+       그 섹션이 나오는 모든 자리에 그대로 둔다(코드는 조 기준 도수라 전조해도 맞다). 나머지는 새로 만들고, 멜로디는 아래에서 모티브로 잇는다 */
+    const keep = Array.isArray(opts.keep) ? opts.keep.filter(x => x && form.secs.some(s => s.L === x.L && x.k >= 0 && x.k < s.n)) : [];
+    const keptAt = new Map();   /* '섹션 번호:마디' → 남긴 마디 */
+    for (const kb of keep) form.secs.forEach((sc, si) => { if (sc.L === kb.L && kb.k < sc.n) keptAt.set(si + ':' + kb.k, kb); });
+    if (keptAt.size) {
+      for (const [key, kb] of keptAt) {
+        const si = +key.split(':')[0], sc = form.secs[si], b0 = (sc.b0 + kb.k) * 16, b1 = b0 + 16;
+        /* 그 마디에 걸친 코드를 잘라 내고 남긴 코드를 넣는다 */
+        const out = [];
+        for (const c of H.chords) {
+          if (c.t + c.d <= b0 || c.t >= b1) { out.push(c); continue; }
+          if (c.t < b0) out.push(Object.assign({}, c, { d: b0 - c.t }));
+          if (c.t + c.d > b1) out.push(Object.assign({}, c, { t: b1, d: c.t + c.d - b1 }));
+        }
+        for (const kc of kb.ch) out.push({ t: b0 + kc.t, d: Math.min(kc.d, 16 - kc.t), c: Object.assign({}, kc.c, { idm: 1 }), sec: sc, kept: 1 });
+        out.sort((a, b) => a.t - b.t); H.chords = out;
+      }
+      /* 남긴 마디 바로 앞 코드가 남긴 첫 코드로 자연스럽게 가지 않으면 다듬는다(앞쪽만, 남긴 코드는 건드리지 않는다) */
+      for (let i = 1; i < H.chords.length; i++) { const a = H.chords[i - 1], b = H.chords[i];
+        if (b.kept && !a.kept && !chordOK(a.c, b.c, mode)) a.c = simplifyChord(a.c, b.c, mode, H.chords[i - 2] ? H.chords[i - 2].c : null, false); }
+    }
     /* 음역: 실측 곡 음역 중앙값 17반음, 후렴은 벌스보다 +3 */
     const C0 = G.center + mod12(keyRef - G.center + 12) - (mod12(keyRef - G.center + 12) > 6 ? 12 : 0);
     const regs = { lo: C0 - 7, hi: C0 + 11, center: C0, top: C0 + 10 };
@@ -1534,6 +1596,7 @@ const SongSketch = (() => {
         melody.push({ t, d: nt.d, p: nt.p + (s.shift || 0), v: nt.v || (0.6 + 0.25 * s.energy), sec: form.secs.indexOf(s), bar: nt.bar });
       }
     }
+    if (keptAt.size) keepMelody(mulberry32(ms ^ 0x3c6ef372), melody, form, keptAt, H.chords, regs, keyRef);
     /* 픽업이 앞 구간 음과 겹치면 앞 음을 줄인다 */
     melody.sort((a, b) => a.t - b.t);
     for (let i = 0; i < melody.length - 1; i++) if (melody[i].t + melody[i].d > melody[i + 1].t) melody[i].d = Math.max(1, melody[i + 1].t - melody[i].t);
