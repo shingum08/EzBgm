@@ -105,8 +105,8 @@ const SongSketch = (() => {
     rock:    { group: 'pop', ex: '몽환적인 미디엄 록, 후렴에서 터지는 기타, 풀버전', name: '미디엄 록', tempo: [92, 128], minor: 0.4, harm: 'rock', rhyT: 'mid', drums: 'rock', bass: 'rock', comp: 'gtr', pad: 'odgtr', lead: 'egtr', keyChange: 0.35, sparse: 0, center: 69 },
     rpg:     { group: 'game', ex: '아련하고 밝은 판타지 게임 OST, 마을 테마, 풀버전', name: '게임 · 마을·감성', tempo: [84, 116], minor: 0.45, harm: 'emo', rhyT: 'mid', drums: 'ost', bass: 'pop', comp: 'arp', pad: 'strings', lead: 'flute', keyChange: 0.55, sparse: 0, center: 70, introDrums: true },
     /* ── v1.8 콘텐츠 카테고리(규칙): 형식·코드·멜로디 통계는 참고 자료 + (있으면) 카테고리 샘플 통계, 편곡·악기·템포는 규칙 ── */
-    battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'piano', inst: { melody: 'piano', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
-    boss:     { group: 'game', ex: '웅장하고 어두운 보스전 BGM', name: '게임 · 보스전', tempo: [150, 176], minor: 1, harm: 'dark', rhyT: 'fast', drums: 'epic', bass: 'octave', comp: 'ostinato', pad: 'choirPad', lead: 'brass', inst: { melody: 'brass', keys: 'strings', pad: 'choir', bass: 'fbass' }, keyChange: 0.1, sparse: 0, center: 66, form: 'loop', reverb: .24 },
+    battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'piano', drive: { npb: 5.4, share: 0.6 }, inst: { melody: 'piano', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
+    boss:     { group: 'game', ex: '웅장하고 어두운 보스전 BGM', name: '게임 · 보스전', tempo: [150, 176], minor: 1, harm: 'dark', rhyT: 'fast', drums: 'epic', bass: 'octave', comp: 'ostinato', pad: 'choirPad', lead: 'brass', drive: { npb: 4.6, share: 0.45 }, inst: { melody: 'brass', keys: 'strings', pad: 'choir', bass: 'fbass' }, keyChange: 0.1, sparse: 0, center: 66, form: 'loop', reverb: .24 },
     dungeon:  { group: 'game', ex: '어둡고 신비로운 던전 BGM', name: '게임 · 던전·미스터리', tempo: [68, 88], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'pulse', bass: 'drone', comp: 'pizz', pad: 'slowPad', lead: 'celesta', inst: { melody: 'celesta', keys: 'pizz', pad: 'strings', bass: 'strings' }, keyChange: 0, sparse: 0.35, center: 72, form: 'loop', reverb: .45 },
     casual:   { group: 'game', ex: '귀엽고 통통 튀는 퍼즐 게임 BGM', name: '게임 · 퍼즐·캐주얼', tempo: [112, 132], minor: 0.15, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'mallet', pad: null, lead: 'glock', inst: { melody: 'glock', keys: 'marimba', bass: 'pizz' }, keyChange: 0.1, sparse: 0, center: 76, form: 'loop', reverb: .16 },
     chiptune: { group: 'game', ex: '8비트 칩튠 레트로 게임 BGM', name: '게임 · 칩튠 레트로', tempo: [132, 160], minor: 0.35, harm: 'rock', rhyT: 'fast', drums: 'pop', bass: 'octave', comp: 'chip', pad: null, lead: 'square', inst: { melody: 'square', keys: 'square', bass: 'sbass' }, keyChange: 0.3, sparse: 0, center: 74, form: 'loop', reverb: .06 },
@@ -561,17 +561,31 @@ const SongSketch = (() => {
       { id: 'ivVi', w: 2, ch: [[2, 'm', 2], [4, '7', 2], [9, 'm', 4]] },
       { id: '67i', w: 2, ch: [[5, 'M', 2], [7, 'M', 2], [9, 'm', 4]] },
       { id: 'iivVi', w: 1, ch: [[9, 'm', 2], [2, 'm', 2], [4, '7', 2], [9, 'm', 2]] }
+    ],
+    /* 어두운 화성(전투·보스·던전·시네마틱·공포·게임오버) 단조 전용 틀(v1.25, 규칙 — GRAMMAR §24): 게임·영화 음악 교과서의 이름 붙은 진행.
+       에픽 i–♭VI–♭III–♭VII, 에올리안 i–♭VII–♭VI–♭VII, 안달루시아 i–♭VII–♭VI–V, 드라마 i–♭VI–iv–V, 영웅 i–♭III–♭VII–iv,
+       프리지안 i–♭II(보스·공포·던전·시네마틱만), 상승 ♭VI–♭VII–i. g가 있으면 그 카테고리에서만 */
+    dark: [
+      { id: 'epic', w: 3, ch: [[9, 'm', 2], [5, 'M', 2], [0, 'M', 2], [7, 'M', 2]] },
+      { id: 'aeolian', w: 2, ch: [[9, 'm', 2], [7, 'M', 2], [5, 'M', 2], [7, 'M', 2]] },
+      { id: 'andalusian', w: 3, ch: [[9, 'm', 2], [7, 'M', 2], [5, 'M', 2], [4, '7', 2]] },
+      { id: 'drama', w: 2, ch: [[9, 'm', 2], [5, 'M', 2], [2, 'm', 2], [4, '7', 2]] },
+      { id: 'hero', w: 1, ch: [[9, 'm', 2], [0, 'M', 2], [7, 'M', 2], [2, 'm', 2]] },
+      { id: 'phryg', w: 2, g: ['boss', 'horror', 'dungeon', 'cinematic'], ch: [[9, 'm', 2], [10, 'M', 2], [9, 'm', 2], [10, 'M', 2]] },
+      { id: 'climb', w: 2, ch: [[5, 'M', 2], [7, 'M', 2], [9, 'm', 2], [9, 'm', 2]] }
     ]
   };
   /* 장르별 명곡 진행 틀 비중(섹션마다 이 확률로 틀로 채운다, 규칙) — 어두운·루프·드론·팡파르 화성은 쓰지 않는다 */
   function idiomP(G, genre) {
+    if (G.harm === 'dark') return { battle: 0.4, boss: 0.4, cinematic: 0.3, gameover: 0.35, dungeon: 0.2, horror: 0.15 }[genre] ?? 0.25;   /* v1.25: 어두운 화성도 단조 틀을 쓴다(장조면 틀 없음) */
     const P = { tender: 0.1, ballad: 0.5, emotional: 0.45, pop: 0.4, citypop: 0.4, rpg: 0.4, newage: 0.35, docu: 0.35, lofi: 0.35, menu: 0.3, hiphop: 0.3, corporate: 0.3, vlog: 0.25, anthem: 0.2, casual: 0.15, rock: 0.2, cinematic: 0.15 };
     if (P[genre] !== undefined) return P[genre];
     return ['dark', 'loop', 'drone', 'fanfare'].includes(G.harm) ? 0 : 0.25;   /* 그 밖의 샘플 카테고리(서정·추억·모험…): 샘플 색을 지키며 4곡에 1곡꼴 섹션 */
   }
-  function idiomSection(r, nBars, role, mode, G, last) {
+  function idiomSection(r, nBars, role, mode, G, last, genre) {
     if (nBars % 4) return null;
-    const L = IDIOMS[mode], I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, T = FUNC_NEXT[mode];
+    if (G.harm === 'dark' && mode !== 'minor') return null;
+    const L = G.harm === 'dark' ? IDIOMS.minor.concat(IDIOMS.dark.filter(x => !x.g || x.g.includes(genre))) : IDIOMS[mode], I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, T = FUNC_NEXT[mode];
     const endKind = role === 'chorus' || last ? 'auth' : role === 'bridge' ? 'half' : (r() < 0.6 ? 'half' : 'auth');
     const starts = role === 'chorus' ? (mode === 'minor' ? [9, 5, 2] : [0, 5, 9]) : role === 'bridge' ? (mode === 'minor' ? [5, 2, 0] : [9, 5, 2, 4]) : (mode === 'minor' ? [9, 2] : [0, 5]);
     const bars = x => x.ch.reduce((a, c) => a + c[2], 0) / 2, end = x => x.ch[x.ch.length - 1];
@@ -808,7 +822,7 @@ const SongSketch = (() => {
         /* 원곡 진행(v1.21): 레퍼런스 곡을 골랐으면 그 곡의 이 역할 구간을 그대로 — 빌린 색 정리·색 입히기·종지 고치기를 하지 않는다 */
         if (opt.refSong) { const hc = copySection(r, opt.refSong, need[L], role); if (hc) { srcL[L] = 'copy'; byL[L] = hc; continue; } }
         /* 명곡 진행 틀(v1.20): 장르 비중만큼 먼저 틀로, 아니면 샘플 프레이즈(샘플 비중), 아니면 교회 화성 규칙 */
-        let h = r() < idiomP(G, opt.genre) ? idiomSection(r, need[L], role, opt.mode, G, isLast) : null;
+        let h = r() < idiomP(G, opt.genre) ? idiomSection(r, need[L], role, opt.mode, G, isLast, opt.genre) : null;
         srcL[L] = h ? 'idiom' : 'style';
         if (!h) h = sty && r() < opt.style.w ? styleSection(r, need[L], role, opt.mode, G, sty, isLast, allow) : null;
         if (!h) srcL[L] = 'church';
@@ -907,6 +921,21 @@ const SongSketch = (() => {
   }
   function statW(obj) { const o = {}; let s = 0; for (const k in obj) s += obj[k]; for (const k in obj) o[k] = obj[k] / s; return o; }
   const SCALE = new Set([0, 2, 4, 5, 7, 9, 11]);   /* 나란한조 장조 기준 온음계(자연단음계와 같은 음들) */
+  /* 몰아치는 리듬(v1.25, 규칙 — GRAMMAR §24): 전투·보스 멜로디. 샘플 통계(오디오에서 뽑은 선율)는 빽빽한 관현악에서 음을 많이 놓쳐
+     전투 마디당 1.7~2.2음으로 나왔고, 그대로 쓰면 "멜로디가 나오다 말다"(사용자). 8분음표로 달리는 마디·3+3+2·갤럽·16분 달음질을
+     어휘에 섞고(share), 목표 밀도의 바닥(npb)을 둔다. 강박 코드톤·박자 사이 짧은 경과음 규칙은 그대로 */
+  const DRIVE_RHY = [
+    [[[0, 2], [2, 2], [4, 2], [6, 2], [8, 2], [10, 2], [12, 2], [14, 2]], 3],
+    [[[0, 3], [3, 3], [6, 2], [8, 2], [10, 2], [12, 2], [14, 2]], 3],
+    [[[0, 4], [4, 2], [6, 2], [8, 4], [12, 2], [14, 2]], 3],
+    [[[0, 2], [2, 1], [3, 1], [4, 2], [6, 1], [7, 1], [8, 2], [10, 2], [12, 4]], 2],
+    [[[0, 6], [6, 2], [8, 2], [10, 2], [12, 2], [14, 2]], 2],
+    [[[0, 2], [2, 4], [6, 2], [8, 2], [10, 4], [14, 2]], 2],
+    [[[0, 1], [1, 1], [2, 1], [3, 1], [4, 4], [8, 8]], 1],
+    [[[0, 2], [2, 2], [4, 2], [6, 2], [8, 8]], 2],
+    [[[0, 3], [3, 3], [6, 4], [10, 2], [12, 4]], 2],
+    [[[0, 4], [4, 4], [8, 2], [10, 2], [12, 2], [14, 2]], 2]
+  ];
   function makeMelodyModel(G, strict) {
     const st = S(), cnR = st.cnRepeat, R = st.repeat;
     /* 반복 확률은 중국(POP909)에 맞춰 보정한 값을 섞인 실측의 비율만큼 조정한다 */
@@ -928,7 +957,11 @@ const SongSketch = (() => {
          뉴에이지·앰비언트는 목표 밀도를 sparse만큼 낮춘다 */
       rhy: R => {
         const key = st.bar_rhythms[R + '_' + G.rhyT] ? R + '_' + G.rhyT : 'A_' + G.rhyT;
-        const pool = st.bar_rhythms[key], target = (st.notes_per_bar[key] || 4.5) * (1 - G.sparse);
+        let pool = st.bar_rhythms[key], target = (st.notes_per_bar[key] || 4.5) * (1 - G.sparse);
+        if (G.drive) {   /* 몰아치는 리듬을 어휘의 share만큼 섞고 목표 밀도 바닥을 둔다 */
+          const tot = pool.reduce((a, [, n]) => a + n, 0), dt = DRIVE_RHY.reduce((a, [, n]) => a + n, 0), k = tot * G.drive.share / (1 - G.drive.share) / dt;
+          pool = pool.map(([p, n]) => [p, n]).concat(DRIVE_RHY.map(([p, n]) => [p, n * k])); target = Math.max(target, G.drive.npb);
+        }
         const mean = b => { let sw = 0, sl = 0; for (const [p, n] of pool) { const w = n * Math.exp(b * p.length); sw += w; sl += w * p.length; } return sl / sw; };
         let lo = -3, hi = 3; for (let i = 0; i < 40; i++) { const mid = (lo + hi) / 2; if (mean(mid) < target) lo = mid; else hi = mid; }
         const b = (lo + hi) / 2; return pool.map(([p, n]) => [p, n * Math.exp(b * p.length)]);
@@ -1520,10 +1553,26 @@ const SongSketch = (() => {
     return song;
   }
   function keyName(song) { const flat = [5, 10, 3, 8, 1, 6].includes(song.keyRef); const nm = (flat ? NOTE_NAMES_FLAT : NOTE_NAMES)[song.tonic]; return nm + (song.mode === 'minor' ? ' 단조' : ' 장조'); }
+  /* 음이름 철자(v1.25): 조의 으뜸음 글자에서 도수만큼 글자를 세어 붙인다 — E♭단조(G♭장조 기준)의 ♭VI는 B가 아니라 C♭, E장조의 iii는 A♭m이 아니라 G♯m.
+     겹올림·겹내림이 되면 흔한 이름으로(규칙) */
+  const STEP_L = ['C', 'D', 'E', 'F', 'G', 'A', 'B'], STEP_PC = [0, 2, 4, 5, 7, 9, 11];
+  const DEG_STEP = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6], IV_STEP = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6];
+  const KEY_STEP_FLAT = [0, 1, 1, 2, 2, 3, 4, 4, 5, 5, 6, 6], KEY_STEP_SHARP = [0, 1, 1, 2, 2, 3, 3, 4, 5, 5, 6, 6];
+  function spellPc(pc, step, fallbackFlat) {
+    let alt = mod12(pc - STEP_PC[step] + 6) - 6;
+    if (Math.abs(alt) >= 2) { const N = fallbackFlat ? NOTE_NAMES_FLAT : NOTE_NAMES, nm = N[pc]; return { step: STEP_L.indexOf(nm[0]), alt: nm.length > 1 ? (nm[1] === '♭' ? -1 : 1) : 0 }; }
+    return { step, alt };
+  }
+  function spellChord(c, keyRef, sharpKey6) {
+    const kr = mod12(keyRef), flat = [5, 10, 3, 8, 1].includes(kr) || (kr === 6 && !sharpKey6);
+    const ks = (flat ? KEY_STEP_FLAT : KEY_STEP_SHARP)[kr], root = mod12(c.deg + kr), rs = spellPc(root, (ks + DEG_STEP[mod12(c.deg)]) % 7, flat);
+    const bass = c.bass !== null && c.bass !== undefined ? spellPc(mod12(root + c.bass), (rs.step + IV_STEP[mod12(c.bass)]) % 7, flat) : null;
+    return { root: rs, bass };
+  }
+  const accTxt = a => a < 0 ? '♭' : a > 0 ? '♯' : '';
   function chordName(c, keyRef) {
-    const flat = [5, 10, 3, 8, 1, 6].includes(mod12(keyRef)), N = flat ? NOTE_NAMES_FLAT : NOTE_NAMES;
-    const root = mod12(c.deg + keyRef);
-    return N[root] + QSYM[c.q] + (c.bass !== null && c.bass !== undefined ? '/' + N[mod12(root + c.bass)] : '');
+    const sp = spellChord(c, keyRef);
+    return STEP_L[sp.root.step] + accTxt(sp.root.alt) + QSYM[c.q] + (sp.bass ? '/' + STEP_L[sp.bass.step] + accTxt(sp.bass.alt) : '');
   }
 
   /* ── 자가 진단: 참고 실측(섞인 통계)과 같은 정의 ── */
@@ -1621,10 +1670,10 @@ const SongSketch = (() => {
     const spell = m => { const pc = mod12(m); let i = NAT.indexOf(pc), alt = 0; if (i < 0) { if (useFlat) { i = NAT.indexOf(pc + 1); alt = -1; } else { i = NAT.indexOf(pc - 1); alt = 1; } } return { step: STEPS[i], alt, oct: Math.floor((m - alt) / 12) - 1 }; };
     const TYPES = [[16, 'whole', 0], [12, 'half', 1], [8, 'half', 0], [6, 'quarter', 1], [4, 'quarter', 0], [3, 'eighth', 1], [2, 'eighth', 0], [1, '16th', 0]];
     const split = d => { const out = []; while (d > 0) { const tt = TYPES.find(x => x[0] <= d); out.push(tt); d -= tt[0]; } return out; };
-    const harmonyXml = (c, kr) => { const root = mod12(c.deg + kr), sp = spell(60 + root);
+    const harmonyXml = (c, kr) => { const sc = spellChord(c, kr, mod12(kr) === 6 && fifths > 0), sp = { step: STEP_L[sc.root.step], alt: sc.root.alt };
       const kind = { M: 'major', m: 'minor', '7': 'dominant', M7: 'major-seventh', m7: 'minor-seventh', sus2: 'suspended-second', sus4: 'suspended-fourth', '7sus4': 'dominant', '6': 'major-sixth', add9: 'major', madd9: 'minor', m9: 'minor-ninth', M9: 'major-ninth', dim: 'diminished', aug: 'augmented', m7b5: 'half-diminished', m6: 'minor-sixth', '9': 'dominant-ninth', dim7: 'diminished-seventh', mM7: 'major-minor', m11: 'minor-11th', '11': 'dominant-11th', '13': 'dominant-13th' }[c.q] || 'major';
       let x = `<harmony><root><root-step>${sp.step}</root-step>${sp.alt ? `<root-alter>${sp.alt}</root-alter>` : ''}</root><kind text="${QSYM[c.q]}">${kind}</kind>`;
-      if (c.bass !== null && c.bass !== undefined) { const b = spell(60 + root + c.bass); x += `<bass><bass-step>${b.step}</bass-step>${b.alt ? `<bass-alter>${b.alt}</bass-alter>` : ''}</bass>`; }
+ if (sc.bass) { const b = { step: STEP_L[sc.bass.step], alt: sc.bass.alt }; x += `<bass><bass-step>${b.step}</bass-step>${b.alt ? `<bass-alter>${b.alt}</bass-alter>` : ''}</bass>`; }
       return x + '</harmony>'; };
     let body = '';
     const mel = song.tracks.melody;
