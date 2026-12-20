@@ -95,12 +95,17 @@ const Playback = (() => {
       const lib = await import(new URL(SF.lib, document.baseURI).href);
       await ctx.audioWorklet.addModule(new URL(SF.worklet, document.baseURI).href);
       const get = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
-      const [buf, pbuf] = await Promise.all([get(SF.bank), get(SF.piano).catch(() => null)]);
+      /* 내 사운드폰트(v1.26)가 있으면 내장 음원을 못 받아도(대화창 아티팩트) 그것만으로 재생 */
+      const [buf, pbuf] = await Promise.all([get(SF.bank).catch(e => { if (SF.user) return null; throw e; }), SF.user ? null : get(SF.piano).catch(() => null)]);
       const synth = new lib.WorkletSynthesizer(ctx);
       synth.connect(master);
-      await synth.soundBankManager.addSoundBank(buf, 'main');
+      const order = [];
+      if (SF.user) { await synth.soundBankManager.addSoundBank(SF.user.buf.slice(0), 'user'); order.push('user'); }
+      if (buf) { await synth.soundBankManager.addSoundBank(buf, 'main'); }
       /* Salamander 그랜드 피아노(0번)를 GeneralUser GS 피아노보다 먼저 */
-      if (pbuf) { await synth.soundBankManager.addSoundBank(pbuf, 'piano'); synth.soundBankManager.priorityOrder = ['piano', 'main']; SF.hasPiano = true; }
+      if (pbuf) { await synth.soundBankManager.addSoundBank(pbuf, 'piano'); order.push('piano'); SF.hasPiano = true; } else SF.hasPiano = false;
+      if (buf) order.push('main');
+      if (order.length > 1) synth.soundBankManager.priorityOrder = order;
       await synth.isReady;
       const seq = new lib.Sequencer(synth, { skipToFirstNoteOn: false });
       seq.loopCount = 0;
@@ -118,7 +123,7 @@ const Playback = (() => {
     SF.orchReady = (async () => {
       const buf = await getBuf(SF.orch);
       await SF.synth.soundBankManager.addSoundBank(buf, 'orch');
-      SF.synth.soundBankManager.priorityOrder = ['orch'].concat(SF.hasPiano ? ['piano'] : [], ['main']);
+      SF.synth.soundBankManager.priorityOrder = ['orch'].concat(SF.hasPiano ? ['piano'] : [], ['main']);   /* 내 사운드폰트를 쓰는 동안은 받지 않는다(playSF) */
       SF.hasOrch = true;
     })().catch(e => { SF.orchReady = null; throw e; });
     return SF.orchReady;
@@ -128,7 +133,7 @@ const Playback = (() => {
     const midi = opt.midi || (typeof SongSketch !== 'undefined' ? SongSketch.toMidi(song) : null);
     if (!midi) throw new Error('no midi');
     await withTimeout(loadSF(), opt.sfWaitMs || 30000);
-    if (needsOrch(song)) { try { await withTimeout(ensureOrch(), 20000); } catch (_) { /* 못 받으면 GeneralUser GS 악기로 */ } }
+    if (needsOrch(song) && !SF.user) { try { await withTimeout(ensureOrch(), 20000); } catch (_) { /* 못 받으면 GeneralUser GS 악기로 */ } }
     const seq = SF.seq;
     await new Promise(res => { seq.eventHandler.addEvent('songChange', 'songsketch-load', () => { seq.eventHandler.removeEvent('songChange', 'songsketch-load'); res(); }); seq.loadNewSongList([{ binary: midi.buffer.slice(midi.byteOffset, midi.byteOffset + midi.byteLength), fileName: 'songsketch.mid' }]); setTimeout(res, 3000); });
     sfMutes();
@@ -243,8 +248,10 @@ const Playback = (() => {
   async function play(s, opt) {
     opt = opt || {};
     stop();
-    song = s; onEnd = opt.onEnd || null; ensure(); if (ctx.state === 'suspended') ctx.resume();
-    if (quality === 'sf' && opt.samples !== false && typeof document !== 'undefined' && ctx.audioWorklet) {
+    song = s; onEnd = opt.onEnd || null;
+    if (MO.port && MO.enabled) return playMidiOut(opt);   /* DAW로 보내기: 소리는 사용자 DAW의 가상 악기에서 */
+    ensure(); if (ctx.state === 'suspended') ctx.resume();
+    if ((quality === 'sf' || SF.user) && opt.samples !== false && typeof document !== 'undefined' && ctx.audioWorklet) {
       try { return await playSF(opt); } catch (_) { /* 사운드폰트를 못 받으면 샘플·신스로 */ }
     }
     const snd = sndFor(song);
@@ -262,6 +269,7 @@ const Playback = (() => {
     return mode;
   }
   function stop() {
+    if (MO.playing) { stopMidiOut(); return; }
     if (SF.playing) { SF.playing = false; playing = false; offset = SF.seq.currentTime; SF.seq.pause(); SF.synth.stopAll(); return; }
     if (!playing) return;
     playing = false; clearInterval(timer); offset = position();
@@ -337,15 +345,15 @@ const Playback = (() => {
     for (let i = 0; i < L.length; i++) { L[i] *= g; R[i] *= g; }
     return g;
   }
-  async function exportMp3(s, opt) {
-    opt = opt || {}; const prog = opt.onProgress || (() => {});
+  async function renderMaster(s, prog) {
     stop();
     const sm = withoutMuted(s);
-    let buf = null, used = 'soundfont';
-    if (quality === 'sf' && typeof OfflineAudioContext !== 'undefined') {
+    let buf = null, used = SF.user ? 'user' : 'soundfont';
+    if ((quality === 'sf' || SF.user) && typeof OfflineAudioContext !== 'undefined') {
       try {
         const get = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
-        const [bank, piano, orch] = await Promise.all([get(SF.bank), get(SF.piano).catch(() => null), needsOrch(sm) ? get(SF.orch).catch(() => null) : null]);
+        /* 내 사운드폰트(v1.26): 그 음원 하나로 렌더(내장 피아노·오케스트라를 얹지 않는다) */
+        const [bank, piano, orch] = SF.user ? [SF.user.buf.slice(0), null, null] : await Promise.all([get(SF.bank), get(SF.piano).catch(() => null), needsOrch(sm) ? get(SF.orch).catch(() => null) : null]);
         const mid = SongSketch.toMidi(sm), midi = mid.buffer.slice(mid.byteOffset, mid.byteOffset + mid.byteLength);
         const r = await exportCall((mod, p) => mod.renderSF({ bank, piano, orch, midi, sampleRate: SR, onProgress: p }).then(([L, R]) => ({ L, R })),
           { type: 'render', bank, piano, orch, midi, sampleRate: SR }, [], v => prog('render', v));
@@ -355,13 +363,117 @@ const Playback = (() => {
     }
     if (!buf) { const g = await renderGraph(sm, v => prog('render', v)); buf = g.buf; used = g.used; }
     loudness(buf.getChannelData(0), buf.getChannelData(1));
+    return { buf, used };
+  }
+  /* WAV(v1.26): 언리얼 등 게임 엔진은 MP3를 가져오지 못한다 — 16비트 44.1kHz 스테레오 PCM */
+  async function exportWav(s, opt) {
+    opt = opt || {}; const prog = opt.onProgress || (() => {});
+    const { buf, used } = await renderMaster(s, prog);
+    const L = buf.getChannelData(0), R = buf.getChannelData(1), n = L.length, out = new DataView(new ArrayBuffer(44 + n * 4));
+    const w = (o, t) => { for (let i = 0; i < t.length; i++) out.setUint8(o + i, t.charCodeAt(i)); };
+    w(0, 'RIFF'); out.setUint32(4, 36 + n * 4, true); w(8, 'WAVE'); w(12, 'fmt '); out.setUint32(16, 16, true); out.setUint16(20, 1, true); out.setUint16(22, 2, true);
+    out.setUint32(24, SR, true); out.setUint32(28, SR * 4, true); out.setUint16(32, 4, true); out.setUint16(34, 16, true); w(36, 'data'); out.setUint32(40, n * 4, true);
+    for (let i = 0, o = 44; i < n; i++, o += 4) { out.setInt16(o, Math.max(-1, Math.min(1, L[i])) * 32767, true); out.setInt16(o + 2, Math.max(-1, Math.min(1, R[i])) * 32767, true); }
+    prog('encode', 1);
+    return { blob: new Blob([out.buffer], { type: 'audio/wav' }), mode: used, seconds: buf.duration };
+  }
+  async function exportMp3(s, opt) {
+    opt = opt || {}; const prog = opt.onProgress || (() => {});
+    const { buf, used } = await renderMaster(s, prog);
     const L = buf.getChannelData(0).slice(), R = buf.getChannelData(1).slice();
     /* 워커로 넘긴 L·R은 옮겨져 비므로, 워커가 실패하면 렌더 결과(buf)에서 다시 읽는다 */
     const r = await exportCall((mod, p) => mod.encodeMp3(buf.getChannelData(0), buf.getChannelData(1), SR, 192, p).then(mp3 => ({ mp3 })), { type: 'encode', L, R, sampleRate: SR, kbps: 192 }, [L.buffer, R.buffer], v => prog('encode', v));
     return { blob: new Blob([r.mp3], { type: 'audio/mpeg' }), mode: used, seconds: buf.duration };
   }
-  function position() { if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
+  /* ═══ 내 사운드폰트(v1.26) ═══ 사용자가 고른 .sf2·.sf3·.dls를 이 브라우저 안에서만 쓴다(올리거나 나누지 않는다).
+     바꾸면 사운드폰트 재생기를 내리고, 다음 재생 때 새 구성으로 다시 띄운다 */
+  function resetSF() {
+    if (SF.playing) stop();
+    if (SF.synth) { try { SF.seq.pause(); SF.synth.stopAll(); SF.synth.disconnect(); SF.synth.destroy(); } catch (_) {} }
+    SF.ready = null; SF.synth = null; SF.seq = null; SF.orchReady = null; SF.hasOrch = false;
+  }
+  function setUserBank(buf, name) { resetSF(); SF.user = buf ? { buf, name: name || '내 사운드폰트', size: buf.byteLength } : null; }
+
+  /* ═══ DAW로 보내기(v1.26, Web MIDI) ═══ 곡을 MIDI 파일로 만든 뒤 그 이벤트를 고른 MIDI 출력(가상 포트 → DAW)으로 제때 보낸다.
+     채널 1 멜로디 · 2 건반 · 3 패드 · 4 베이스 · 5 대선율 · 10 드럼(파일과 같은 프로그램·CC7·CC91). 끈 트랙은 보내지 않는다.
+     MIDI 클럭(선택): 4분음표당 24번 + 시작·정지·위치 — DAW를 곡 템포에 맞춰 녹음할 때 */
+  const MO = { port: null, enabled: false, clock: false, playing: false, ev: [], ptr: 0, t0: 0, from: 0, spt: 0, active: new Set(), timer: 0, nextClk: 0, clkStep: 0, end: 0 };
+  const CH_OF = { 0: 'melody', 1: 'keys', 2: 'pad', 3: 'bass', 4: 'counter', 9: 'drums' };
+  function parseMidi(u8) {
+    const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), ppq = dv.getUint16(12), ev = []; let p = 14, uspq = 500000;
+    while (p + 8 <= u8.length) {
+      const len = dv.getUint32(p + 4), end = p + 8 + len; let q = p + 8, tick = 0, run = 0;
+      if (String.fromCharCode(...u8.slice(p, p + 4)) === 'MTrk') while (q < end) {
+        let d = 0, b; do { b = u8[q++]; d = (d << 7) | (b & 0x7f); } while (b & 0x80); tick += d;
+        let st = u8[q];
+        if (st === 0xff) { const ty = u8[q + 1]; q += 2; let l = 0; do { b = u8[q++]; l = (l << 7) | (b & 0x7f); } while (b & 0x80); if (ty === 0x51) uspq = (u8[q] << 16) | (u8[q + 1] << 8) | u8[q + 2]; q += l; continue; }
+        if (st === 0xf0 || st === 0xf7) { q++; let l = 0; do { b = u8[q++]; l = (l << 7) | (b & 0x7f); } while (b & 0x80); q += l; continue; }
+        if (st & 0x80) { run = st; q++; } else st = run;
+        const n = (st & 0xf0) === 0xc0 || (st & 0xf0) === 0xd0 ? 1 : 2, msg = [st, ...u8.slice(q, q + n)]; q += n;
+        ev.push({ tick, msg, ch: st & 0x0f, kind: st & 0xf0 });
+      }
+      p = end;
+    }
+    ev.sort((a, b) => a.tick - b.tick || (a.kind === 0x80 || (a.kind === 0x90 && a.msg[2] === 0) ? -1 : 0) - (b.kind === 0x80 || (b.kind === 0x90 && b.msg[2] === 0) ? -1 : 0));
+    return { ev, spt: uspq / 1e6 / ppq, ppq };
+  }
+  const isOff = e => e.kind === 0x80 || (e.kind === 0x90 && e.msg[2] === 0);
+  function midiTick() {
+    const now = performance.now(), ahead = now + 150;
+    while (MO.ptr < MO.ev.length) {
+      const e = MO.ev[MO.ptr], at = MO.t0 + (e.tick * MO.spt - MO.from) * 1000;
+      if (at > ahead) break; MO.ptr++;
+      if (e.tick * MO.spt < MO.from - 1e-6 && (e.kind === 0x90 || e.kind === 0x80)) continue;
+      const k = CH_OF[e.ch]; if (k && muted[k] && (e.kind === 0x90)) continue;
+      const key = e.ch * 128 + e.msg[1];
+      if (e.kind === 0x90 && !isOff(e)) MO.active.add(key); else if (isOff(e)) { if (!MO.active.has(key)) continue; MO.active.delete(key); }
+      try { MO.port.send(e.msg, Math.max(now, at)); } catch (_) {}
+    }
+    if (MO.clock) while (MO.nextClk < ahead) { try { MO.port.send([0xf8], Math.max(now, MO.nextClk)); } catch (_) {} MO.nextClk += MO.clkStep; }
+    if (now > MO.t0 + (MO.end - MO.from) * 1000 + 300) { stopMidiOut(); offset = 0; if (onEnd) onEnd(); }
+  }
+  function playMidiOut(opt) {
+    const raw = typeof SongSketch !== 'undefined' ? SongSketch.toMidi(song) : null; if (!raw) throw new Error('no midi');
+    const { ev, spt, ppq } = parseMidi(raw);
+    Object.assign(MO, { ev, spt, ptr: 0, from: opt.from || 0, t0: performance.now() + 120, active: new Set(), end: song.bars * 16 * (60 / song.tempo / 4) });
+    /* 처음부터가 아니어도 악기·볼륨(0틱의 프로그램·CC)은 먼저 보낸다 */
+    for (const e of ev) if (e.tick === 0 && (e.kind === 0xc0 || e.kind === 0xb0)) { try { MO.port.send(e.msg); } catch (_) {} }
+    if (MO.clock) {
+      MO.clkStep = spt * ppq / 24 * 1000; MO.nextClk = MO.t0;
+      if (MO.from > 0) { const sp16 = Math.round(MO.from / (spt * ppq / 4)); try { MO.port.send([0xf2, sp16 & 0x7f, (sp16 >> 7) & 0x7f]); MO.port.send([0xfb], MO.t0); } catch (_) {} }
+      else try { MO.port.send([0xfa], MO.t0); } catch (_) {}
+    }
+    MO.playing = true; playing = true; mode = 'midi';
+    clearInterval(MO.timer); MO.timer = setInterval(midiTick, 20); midiTick();
+    return Promise.resolve(mode);
+  }
+  function allOff() {
+    if (!MO.port) return; const t = performance.now();
+    for (const key of MO.active) { try { MO.port.send([0x80 | (key >> 7), key & 127, 0], t); } catch (_) {} }
+    MO.active.clear();
+    for (let c = 0; c < 16; c++) { try { MO.port.send([0xb0 | c, 123, 0], t); MO.port.send([0xb0 | c, 64, 0], t); } catch (_) {} }
+  }
+  function stopMidiOut() {
+    clearInterval(MO.timer); if (!MO.playing) return;
+    offset = Math.max(0, (performance.now() - MO.t0) / 1000 + MO.from);
+    MO.playing = false; playing = false;
+    if (MO.port) { try { MO.port.clear && MO.port.clear(); } catch (_) {} if (MO.clock) try { MO.port.send([0xfc]); } catch (_) {} }
+    allOff();
+  }
+  function setMidiOut(port, o) {
+    if (MO.playing) stopMidiOut();
+    MO.port = port || null; o = o || {};
+    if (o.enabled !== undefined) MO.enabled = !!o.enabled; if (o.clock !== undefined) MO.clock = !!o.clock;
+  }
+  function midiTest() {
+    if (!MO.port) return false; const t = performance.now();
+    [60, 64, 67].forEach((n, i) => { MO.port.send([0x90, n, 96], t + i * 120); MO.port.send([0x80, n, 0], t + 900); });
+    MO.port.send([0x99, 36, 100], t + 1000); MO.port.send([0x89, 36, 0], t + 1100);
+    return true;
+  }
+
+  function position() { if (MO.playing) return Math.max(0, (performance.now() - MO.t0) / 1000 + MO.from); if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
   function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
-  return { exportMp3, needsOrch, _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
+  return { exportMp3, exportWav, setUserBank, userBank: () => SF.user ? { name: SF.user.name, size: SF.user.size } : null, setMidiOut, midiOut: () => ({ port: MO.port, enabled: MO.enabled, clock: MO.clock }), midiTest, _parseMidi: parseMidi, needsOrch, _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;

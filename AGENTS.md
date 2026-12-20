@@ -19,7 +19,7 @@ vendor/export/           내보내기 모듈(spessasynth_core 오프라인 렌�
 sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) · piano.sf3 + piano/*.mp3 (Salamander Grand Piano, tools/build_piano.py 산출물) + 라이선스
                          · orchestra.sf3 (VSCO 2 CE + VCSL, CC0 — 현악·금관·팀파니·하프·오케스트라 킷, tools/build_orchestra.py 산출물, 쓰는 곡에서만 받음)
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
-                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3 + vendor/export/ + vendor/score/(.sf2·.sf3는 아티팩트가 서빙하지 않아 샘플·신스로 재생·MP3 렌더)
+                         배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3 + vendor/export/ + vendor/score/ + vendor/spessasynth/(내 사운드폰트 재생용)(.sf2·.sf3는 아티팩트가 서빙하지 않아 샘플·신스로 재생·MP3 렌더)
 ```
 
 **설계 원칙 (깨면 안 됨):**

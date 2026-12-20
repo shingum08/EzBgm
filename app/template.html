@@ -178,6 +178,12 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
 .diag th{color:var(--mute);font-weight:500}
 .diag p{font-size:13px;color:var(--mute);margin:10px 0 0}
 @media(max-width:600px){.sec{grid-template-columns:minmax(0,1fr)}.sec b{justify-self:start}}
+.extg{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+.extc{background:#fff;border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:10px;align-content:start}
+.extc h3{margin:0;font-size:16px}.extc h3 small{font-weight:400;color:var(--mute);font-size:12px;margin-left:6px}
+.extc p{margin:0;font-size:14px;color:var(--ink)}.extc .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.extc select{min-height:44px;border:1px solid var(--line);border-radius:10px;background:#fff;padding:0 8px;font-size:15px;max-width:100%}
+.ck{display:flex;gap:8px;align-items:center;font-size:14px}.ck input{width:20px;height:20px}
 .foot{font-size:12px;color:var(--mute);padding:22px max(3vw,10px) 30px}
 .foot a{color:inherit}
 </style>
@@ -226,6 +232,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
     <div class="outs">
       <span class="lbl">받기</span>
       <button class="key3d obtn" id="mp3Btn" disabled title="지금 켜 둔 트랙을 MP3(192kbps)로">MP3</button>
+      <button class="key3d obtn" id="wavBtn" disabled title="지금 켜 둔 트랙을 WAV(16비트 44.1kHz)로 — 언리얼 등 게임 엔진에 바로 넣을 때">WAV</button>
       <button class="key3d obtn" id="midiBtn" disabled title="트랙별 MIDI(멜로디·대선율·건반·패드·베이스·드럼)">MIDI</button>
       <button class="key3d obtn" id="xmlBtn" disabled title="멜로디 + 코드 리드시트(MusicXML)">악보</button>
       <button class="key3d obtn" id="pdfBtn" disabled title="멜로디 + 코드 리드시트를 PDF로">PDF</button>
@@ -268,6 +275,20 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
     </div></div>
   </section>
 
+  <section class="card2 ext"><details id="extBox"><summary>더 좋은 소리 연결 · DAW · 내 사운드폰트</summary>
+    <div class="extg">
+      <div class="extc"><h3>DAW로 보내기 <small>컴퓨터 크롬·엣지</small></h3>
+        <p>재생하는 음을 컴퓨터의 DAW로 실시간으로 보내요. 소리는 DAW에 깔아 둔 가상 악기(예: Spitfire LABS)에서 나요. 악기 파일은 곡 스케치에 올라가지 않아요.</p>
+        <div class="row"><button class="btn primary" id="midiConn" type="button">MIDI 연결</button><select id="midiPort" aria-label="MIDI 출력" disabled><option value="">출력 없음</option></select><button class="btn" id="midiTestBtn" type="button" disabled>테스트 음</button></div>
+        <label class="ck"><input type="checkbox" id="midiOn" disabled> 재생을 DAW로 보내기 (곡 스케치 소리는 꺼짐)</label>
+        <label class="ck"><input type="checkbox" id="midiClock" disabled> MIDI 클럭도 보내기 (DAW를 곡 템포에 맞출 때)</label>
+        <p class="mknote" id="midiSt">채널: 1 멜로디 · 2 건반 · 3 패드 · 4 베이스 · 5 대선율 · 10 드럼. DAW에서 트랙마다 입력 채널을 맞춰 두세요.</p></div>
+      <div class="extc"><h3>내 사운드폰트 <small>휴대폰도 돼요</small></h3>
+        <p>가지고 있는 .sf2 · .sf3 · .dls 파일을 골라 그 소리로 재생하고 MP3 · WAV로 받아요. 파일은 이 브라우저 안에서만 쓰고 어디에도 올리지 않아요.</p>
+        <div class="row"><label class="btn primary" id="ubPick" tabindex="0">음원 파일 고르기<input type="file" id="ubFile" accept=".sf2,.sf3,.dls" hidden></label><button class="btn" id="ubClear" type="button" hidden>빼기</button></div>
+        <p class="mknote" id="ubSt">불러온 음원 없음 — 지금은 곡 스케치 기본 음원으로 재생해요.</p></div>
+    </div></details></section>
+
   <section class="card2"><details id="optBox"><summary>세부 설정</summary>
     <div class="opts" id="opts">
     <label>장르 <select id="oGenre"><option value="">문장에서</option></select></label>
@@ -286,7 +307,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
     </div></details></section>
 </div>
 </div>
-<footer class="foot"><div class="wrap"><b>곡 스케치 v1.25.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<footer class="foot"><div class="wrap"><b>곡 스케치 v1.26.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 <script id="engine">/*__ENGINE__*/</script>
 <script>
 {
@@ -325,6 +346,8 @@ async function play(fromSec){
   $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 14MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
   const mode=await Playback.play(song,{from:fromSec||0,onEnd:()=>{setIcon();draw();if(pl.on)setTimeout(plNext,700)}});
+  const mo=Playback.midiOut();if(mode==='midi'){$('#status').textContent='DAW로 보내는 중 · '+(mo.port&&mo.port.name||'MIDI 출력')+(mo.clock?' · MIDI 클럭 켬':'');setIcon();cancelAnimationFrame(raf);const lp=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(lp)};lp();return}
+  if(mode==='soundfont'&&Playback.userBank()){$('#status').textContent='내 사운드폰트로 재생 중 · '+Playback.userBank().name}else
   $('#status').textContent=mode==='soundfont'?'고음질 사운드폰트(Salamander 피아노 + GeneralUser GS)로 재생 중':mode==='samples'?'악기 샘플로 재생 중'+($('#oQual').value==='sf'?' (사운드폰트는 GitHub 데모 페이지에서만 받을 수 있어요)':''):'내장 신스로 재생 중 (악기 소리를 받을 수 없는 환경)';
   setIcon();cancelAnimationFrame(raf);const loop=()=>{if(!playing()){setIcon();draw();return}draw();raf=requestAnimationFrame(loop)};loop();
 }
@@ -456,7 +479,7 @@ function build(p,keep,fromPl){
   $('#sMeta').textContent=song.secs.filter(s=>s.role!=='inst').map(s=>s.label).filter((v,i,a)=>v!==a[i-1]).join(' → ')+' · '+song.bars+'마디'+(song.keyChange?' · 마지막 후렴 +'+song.keyChange+' 전조':'')+(song.leadName?' · 멜로디 '+song.leadName:'')+(song.style?' · 샘플 '+song.style.n+'곡 분석 '+Math.round(song.style.weight*100)+'% 반영':'')+(song.copyRef?' · 레퍼런스 '+song.copyRef+'번 곡 코드 진행':'')+' · 참고 '+song.refName+' · 시드 '+song.seed;
   $('#refHead').textContent=song.refName+' 실측';
   for(const c of document.querySelectorAll('#examples .chip'))c.classList.toggle('cur',c.dataset.genre===song.genre);if(G[song.genre]&&G[song.genre].group!==curGrp)showGrp(G[song.genre].group);
-  for(const b of ['#playBtn','#newSong','#favBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=exporting&&/mp3|midi|xml|pdf/.test(b);if(!exporting)for(const b of ['#mp3Btn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=false;
+  for(const b of ['#playBtn','#newSong','#favBtn','#reMel','#reHarm','#copyBtn','#mp3Btn','#wavBtn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=exporting&&/mp3|wav|midi|xml|pdf/.test(b);if(!exporting)for(const b of ['#mp3Btn','#wavBtn','#midiBtn','#xmlBtn','#pdfBtn'])$(b).disabled=false;
   if(sel&&!song.secSeeds[sel])sel=null;device();renderChart();showSec();showPick();setFav();renderSaved();draw();
   $('#status').textContent='';
   try{localStorage.setItem('songsketch.v1',JSON.stringify({prompt:p.prompt}))}catch(_){}
@@ -501,15 +524,17 @@ async function saveFile(name,blob,ok){
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.append(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},4000);$('#status').textContent=ok}
 $('#midiBtn').addEventListener('click',()=>{if(!song)return;saveFile(baseName()+'.mid',new Blob([ss.toMidi(song)],{type:'audio/midi'}),'MIDI를 저장했습니다 (트랙: 멜로디·대선율·건반·패드·베이스·드럼, 템포·박자 포함).')});
 $('#xmlBtn').addEventListener('click',()=>{if(!song)return;saveFile(baseName()+'.musicxml',new Blob([ss.toMusicXml(song)],{type:'application/vnd.recordare.musicxml+xml'}),'악보(MusicXML: 멜로디 + 코드)를 저장했습니다.')});
-$('#mp3Btn').addEventListener('click',async()=>{if(!song||exporting)return;
-  exporting=true;for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=true;setIcon();
+/* 소리 파일 받기: MP3(192kbps) · WAV(v1.26, 게임 엔진용) — 내 사운드폰트를 불러왔으면 그 음원으로 */
+async function audioOut(kind){if(!song||exporting)return;const L=kind==='wav'?'WAV':'MP3',BT=['#mp3Btn','#wavBtn','#midiBtn','#xmlBtn'];
+  exporting=true;for(const b of BT)$(b).disabled=true;setIcon();
   const st=$('#status'),cur=song;Playback.setQuality($('#oQual').value);
-  st.textContent='MP3 만드는 중… 악기 소리 준비';
-  try{const r=await Playback.exportMp3(cur,{onProgress:(stage,v)=>{st.textContent='MP3 만드는 중… '+(stage==='render'?'소리 렌더링':'MP3로 압축')+' '+Math.round(v*100)+'%'}});
-    const mb=(r.blob.size/1048576).toFixed(1),how=r.mode==='soundfont'?'고음질 사운드폰트':r.mode==='samples'?'악기 샘플':'내장 신스';
-    await saveFile(baseName()+'.mp3',r.blob,'MP3를 저장했습니다 ('+fmt(r.seconds)+', '+mb+'MB, '+how+(Object.values(muted).some(Boolean)?', 꺼 둔 트랙 제외':'')+').')}
-  catch(e){st.textContent='MP3를 만들지 못했습니다: '+(e&&e.message||e)}
-  finally{exporting=false;for(const b of ['#mp3Btn','#midiBtn','#xmlBtn'])$(b).disabled=!song;setIcon();draw()}});
+  st.textContent=L+' 만드는 중… 악기 소리 준비';
+  try{const r=await Playback[kind==='wav'?'exportWav':'exportMp3'](cur,{onProgress:(stage,v)=>{st.textContent=L+' 만드는 중… '+(stage==='render'?'소리 렌더링':kind==='wav'?'파일로 묶기':'MP3로 압축')+' '+Math.round(v*100)+'%'}});
+    const mb=(r.blob.size/1048576).toFixed(1),how=r.mode==='user'?'내 사운드폰트':r.mode==='soundfont'?'고음질 사운드폰트':r.mode==='samples'?'악기 샘플':'내장 신스';
+    await saveFile(baseName()+'.'+kind,r.blob,L+'를 저장했습니다 ('+fmt(r.seconds)+', '+mb+'MB, '+how+(Object.values(muted).some(Boolean)?', 꺼 둔 트랙 제외':'')+').')}
+  catch(e){st.textContent=L+'를 만들지 못했습니다: '+(e&&e.message||e)}
+  finally{exporting=false;for(const b of BT)$(b).disabled=!song;setIcon();draw()}}
+$('#mp3Btn').addEventListener('click',()=>audioOut('mp3'));$('#wavBtn').addEventListener('click',()=>audioOut('wav'));
 /* PDF 악보(v1.22): MusicXML을 악보 모듈(OpenSheetMusicDisplay + jsPDF, 누를 때만 받음)로 그려 A4 PDF로 */
 const SCORE_MOD='./vendor/score/songsketch_score.js?v=1.22';
 function loadScore(){return window.SongSketchScore?Promise.resolve(window.SongSketchScore):new Promise((ok,no)=>{const sc=document.createElement('script');sc.src=new URL(SCORE_MOD,document.baseURI).href;sc.onload=()=>window.SongSketchScore?ok(window.SongSketchScore):no(new Error('악보 모듈이 비어 있습니다'));sc.onerror=()=>no(new Error('악보 모듈을 받지 못했습니다'));document.head.append(sc)})}
@@ -587,6 +612,33 @@ async function dbSync(){try{const d=await window.claude.use('db');if(!d)return;
     for(const doc of snap.docs){inDb.add(doc.id);const x=doc.data();if(x&&x.id&&!have.has(x.id))marks[col].push(JSON.parse(JSON.stringify(x)))}
     mdb=d;for(const x of marks[col])if(!inDb.has(x.id))await dbPut(col,x)}
   mdb=d;marks.songs.sort((a,b)=>a.at<b.at?-1:1);saveLocal();setFav();renderSaved();if(song){renderChart();draw()}}catch(_){}}
+/* ── 더 좋은 소리 연결(v1.26) ── */
+let midiAcc=null;
+function midiPorts(){const sel=$('#midiPort'),cur=sel.value;sel.replaceChildren();const outs=midiAcc?[...midiAcc.outputs.values()]:[];
+  if(!outs.length){sel.append(new Option('출력 없음 — loopMIDI·IAC 같은 가상 포트를 만들어 주세요',''))}else for(const o of outs)sel.append(new Option(o.name,o.id));
+  if(outs.some(o=>o.id===cur))sel.value=cur;else if(outs.length){const v=outs.find(o=>/loop|iac|virtual|가상|daw|bus/i.test(o.name))||outs[0];sel.value=v.id}
+  for(const id of ['#midiPort','#midiTestBtn','#midiOn','#midiClock'])$(id).disabled=!outs.length;applyMidi()}
+function applyMidi(){const id=$('#midiPort').value,port=midiAcc&&id?midiAcc.outputs.get(id):null;const was=playing();Playback.setMidiOut(port,{enabled:$('#midiOn').checked,clock:$('#midiClock').checked});if(was){setIcon();draw()}
+  $('#midiSt').textContent=port?(($('#midiOn').checked?'재생하면 ‘'+port.name+'’로 보내요. ':'‘'+port.name+'’ 연결됨 — ‘재생을 DAW로 보내기’를 켜면 보내요. ')+'채널: 1 멜로디 · 2 건반 · 3 패드 · 4 베이스 · 5 대선율 · 10 드럼.'):$('#midiSt').textContent}
+$('#midiConn').addEventListener('click',async()=>{const st=$('#midiSt');
+  if(!navigator.requestMIDIAccess){st.textContent='이 브라우저는 MIDI 보내기를 지원하지 않아요. 컴퓨터의 크롬이나 엣지에서 열어 주세요(아이폰·사파리는 안 돼요).';return}
+  try{midiAcc=await navigator.requestMIDIAccess({sysex:false});midiAcc.onstatechange=midiPorts;midiPorts();$('#midiConn').textContent='다시 찾기';if(!midiAcc.outputs.size)st.textContent='MIDI 출력이 없어요. 윈도우는 loopMIDI, 맥은 ‘오디오 MIDI 설정’의 IAC 드라이버로 가상 포트를 만들고 ‘다시 찾기’를 눌러 주세요.'}
+  catch(e){st.textContent='MIDI 연결을 허용하지 않았거나 이 화면에서 쓸 수 없어요. GitHub 데모 페이지에서 시도해 주세요. ('+(e&&e.message||e)+')'}});
+$('#midiPort').addEventListener('change',applyMidi);$('#midiOn').addEventListener('change',()=>{if(playing())stop();applyMidi();$('#status').textContent=$('#midiOn').checked?'이제 재생하면 DAW로 보내요.':'다시 곡 스케치 소리로 재생해요.'});$('#midiClock').addEventListener('change',applyMidi);
+$('#midiTestBtn').addEventListener('click',()=>{applyMidi();if(Playback.midiTest())$('#midiSt').textContent='채널 1로 도·미·솔과 채널 10으로 킥을 보냈어요. DAW에서 들리면 연결 완료예요.'});
+/* 내 사운드폰트: 이 브라우저의 IndexedDB에 넣어 두고 다음에 열 때 다시 불러온다 */
+const UB={db:null};
+function ubDb(){return new Promise((res,rej)=>{try{const q=indexedDB.open('songsketch',1);q.onupgradeneeded=()=>q.result.createObjectStore('bank');q.onsuccess=()=>res(q.result);q.onerror=()=>rej(q.error)}catch(e){rej(e)}})}
+async function ubSave(v){try{const d=await ubDb();await new Promise((res,rej)=>{const tx=d.transaction('bank','readwrite');v?tx.objectStore('bank').put(v,'user'):tx.objectStore('bank').delete('user');tx.oncomplete=res;tx.onerror=()=>rej(tx.error)})}catch(_){}}
+function ubShow(){const u=Playback.userBank();$('#ubSt').textContent=u?'불러온 음원: '+u.name+' ('+(u.size/1048576).toFixed(1)+'MB) — 재생과 MP3 · WAV 받기에 이 소리를 써요. 없는 악기는 기본 음원으로 채워요(GitHub 데모).':'불러온 음원 없음 — 지금은 곡 스케치 기본 음원으로 재생해요.';$('#ubClear').hidden=!u}
+async function ubUse(buf,name,save){const m=buf&&new Uint8Array(buf.slice(0,12)),tag=m?String.fromCharCode(...m.slice(8,12)):'';
+  if(buf&&!(String.fromCharCode(...m.slice(0,4))==='RIFF'&&/sfbk|DLS /.test(tag)))throw new Error('사운드폰트(.sf2 · .sf3 · .dls) 파일이 아니에요');
+  if(playing())stop();Playback.setUserBank(buf,name);if(save)await ubSave(buf?{buf,name}:null);ubShow()}
+$('#ubPick').addEventListener('keydown',ev=>{if(ev.key==='Enter'||ev.key===' '){ev.preventDefault();$('#ubFile').click()}});
+$('#ubFile').addEventListener('change',async ev=>{const f=ev.target.files&&ev.target.files[0];ev.target.value='';if(!f)return;$('#ubSt').textContent='불러오는 중… '+f.name;
+  try{await ubUse(await f.arrayBuffer(),f.name,true);$('#status').textContent='내 사운드폰트를 불러왔어요: '+f.name+'. 재생을 누르면 그 소리로 나와요.'}catch(e){$('#ubSt').textContent='불러오지 못했어요: '+(e&&e.message||e)}});
+$('#ubClear').addEventListener('click',()=>ubUse(null,null,true).then(()=>{$('#status').textContent='내 사운드폰트를 뺐어요. 기본 음원으로 재생해요.'}));
+(async()=>{try{const d=await ubDb();const v=await new Promise(res=>{const q=d.transaction('bank').objectStore('bank').get('user');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});if(v&&v.buf)await ubUse(v.buf,v.name,false)}catch(_){}})();
 if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});dbSync()}
 document.addEventListener('keydown',ev=>{if(ev.code==='Space'&&!/TEXTAREA|INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)&&song){ev.preventDefault();$('#playBtn').click()}});
 build(Object.assign(readOpts(),{seed:20261211}));
