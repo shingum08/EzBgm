@@ -1,0 +1,46 @@
+desc:SongSketch Router - 곡 스케치 악기 번호로 이 트랙 켜기
+//tags: MIDI processing
+//author: 곡 스케치 (v1.28)
+// 곡 스케치는 재생을 시작할 때 채널마다 GM 악기 번호(프로그램 체인지)를 보낸다.
+// 이 트랙의 채널에 온 번호가 아래 범위 안이면 이 트랙의 악기로 음을 보내고, 아니면 막는다.
+// 그래서 같은 채널(예: 1번 멜로디)에 악기 트랙을 여러 개 두면 곡마다 맞는 트랙 하나만 소리 난다.
+// 악기 번호 자체는 뒤 악기로 넘기지 않는다(악기 플러그인이 프리셋을 바꿔 버리지 않게).
+
+slider1:1<1,16,1>채널
+slider2:0<0,127,1>범위1 시작
+slider3:15<0,127,1>범위1 끝
+slider4:-1<-1,127,1>범위2 시작 (-1 = 안 씀)
+slider5:-1<-1,127,1>범위2 끝
+slider6:-1<-1,127,1>범위3 시작 (-1 = 안 씀)
+slider7:-1<-1,127,1>범위3 끝
+slider8:0<0,1,1{악기 번호로 고르기,항상 통과(드럼)}>방식
+slider9:-1<-1,127,1>지금 받은 악기 번호(보기용)
+
+in_pin:none
+out_pin:none
+
+@init
+function inr(p) ( (p >= slider2 && p <= slider3) || (slider4 >= 0 && p >= slider4 && p <= slider5) || (slider6 >= 0 && p >= slider6 && p <= slider7) );
+prog = -1;
+on = slider8 == 1;
+
+@slider
+on = slider8 == 1 ? 1 : (prog >= 0 ? inr(prog) : 0);
+
+@block
+while (midirecv(ofs, m1, m2, m3)) (
+  st = m1 & 0xF0;
+  ch = (m1 & 0x0F) + 1;
+  ch == slider1 ? (
+    st == 0xC0 ? (
+      prog = m2; slider9 = prog; sliderchange(slider9);
+      was = on;
+      on = slider8 == 1 ? 1 : inr(prog);
+      was && !on ? midisend(ofs, 0xB0 | (m1 & 0x0F), 123, 0);
+    ) : (st == 0x90 && m3 > 0) ? (
+      on ? midisend(ofs, m1, m2, m3);
+    ) : (
+      midisend(ofs, m1, m2, m3);
+    );
+  );
+);
