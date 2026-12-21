@@ -397,7 +397,7 @@ const Playback = (() => {
   /* ═══ DAW로 보내기(v1.26, Web MIDI) ═══ 곡을 MIDI 파일로 만든 뒤 그 이벤트를 고른 MIDI 출력(가상 포트 → DAW)으로 제때 보낸다.
      채널 1 멜로디 · 2 건반 · 3 패드 · 4 베이스 · 5 대선율 · 10 드럼(파일과 같은 프로그램·CC7·CC91). 끈 트랙은 보내지 않는다.
      MIDI 클럭(선택): 4분음표당 24번 + 시작·정지·위치 — DAW를 곡 템포에 맞춰 녹음할 때 */
-  const MO = { port: null, enabled: false, clock: false, playing: false, ev: [], ptr: 0, t0: 0, from: 0, spt: 0, active: new Set(), timer: 0, nextClk: 0, clkStep: 0, end: 0 };
+  const MO = { lastSent: 0, port: null, enabled: false, clock: false, playing: false, ev: [], ptr: 0, t0: 0, from: 0, spt: 0, active: new Set(), timer: 0, nextClk: 0, clkStep: 0, end: 0 };
   const CH_OF = { 0: 'melody', 1: 'keys', 2: 'pad', 3: 'bass', 4: 'counter', 9: 'drums' };
   function parseMidi(u8) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength), ppq = dv.getUint16(12), ev = []; let p = 14, uspq = 500000;
@@ -428,7 +428,8 @@ const Playback = (() => {
       /* 같은 음이 겹쳐 울리는 곳(한 곡에 수십 번)이 있어 끄기 신호는 하나도 빼지 않고 보낸다(v1.27.1 — 빼면 음이 안 꺼져 '삐~'가 남았다).
          켠 음은 모두 기억해 두고, 멈출 때 하나하나 끈다 */
       if (e.kind === 0x90 && !isOff(e)) MO.active.add(e.ch * 128 + e.msg[1]);
-      try { MO.port.send(e.msg, Math.max(now, at)); } catch (_) {}
+      const ts = Math.max(now, at); if (ts > MO.lastSent) MO.lastSent = ts;
+      try { MO.port.send(e.msg, ts); } catch (_) {}
     }
     if (MO.clock) while (MO.nextClk < ahead) { try { MO.port.send([0xf8], Math.max(now, MO.nextClk)); } catch (_) {} MO.nextClk += MO.clkStep; }
     /* 마지막 이벤트(끄기 신호 포함)까지 다 보낸 뒤에 끝낸다 */
@@ -449,19 +450,23 @@ const Playback = (() => {
     clearInterval(MO.timer); MO.timer = setInterval(midiTick, 20); midiTick();
     return Promise.resolve(mode);
   }
+  /* 크롬은 MIDIOutput.clear()(예약된 메시지 취소)를 아직 하지 않는다 — 150ms 앞까지 예약해 둔 음 켜기가 끄기 뒤에 도착해 음이 남았다(v1.28.1).
+     그래서 끄기는 지금 한 번, 마지막으로 예약한 시각 뒤에 한 번 더 보낸다 */
   function allOff() {
-    if (!MO.port) return; const t = performance.now();
+    if (!MO.port) return; offAt(performance.now()); offAt(Math.max(performance.now(), MO.lastSent) + 15);
+  }
+  function offAt(t) {
     /* 켠 적 있는 음마다 끄기를 보낸다(겹친 음 몫까지 두 번) + 서스테인 페달 떼기 + 모든 음 끄기(CC123)·모든 소리 끄기(CC120) — CC123을 무시하는 악기(ReaSynth 등)도 꺼지게 */
     for (const key of MO.active) { try { const m = [0x80 | (key >> 7), key & 127, 0]; MO.port.send(m, t); MO.port.send(m, t); } catch (_) {} }
-    MO.active.clear();
     for (let c = 0; c < 16; c++) { try { MO.port.send([0xb0 | c, 64, 0], t); MO.port.send([0xb0 | c, 123, 0], t); MO.port.send([0xb0 | c, 120, 0], t); } catch (_) {} }
   }
   function stopMidiOut() {
     clearInterval(MO.timer); if (!MO.playing) return;
     offset = Math.max(0, (performance.now() - MO.t0) / 1000 + MO.from);
     MO.playing = false; playing = false;
+    MO.ev = []; MO.ptr = 0;   /* 남은 예약을 더 보내지 않게 */
     if (MO.port) { try { MO.port.clear && MO.port.clear(); } catch (_) {} if (MO.clock) try { MO.port.send([0xfc]); } catch (_) {} }
-    allOff();
+    allOff(); MO.active.clear(); MO.lastSent = 0;
   }
   function setMidiOut(port, o) {
     if (MO.playing) stopMidiOut();
