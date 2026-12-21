@@ -425,17 +425,19 @@ const Playback = (() => {
       if (at > ahead) break; MO.ptr++;
       if (e.tick * MO.spt < MO.from - 1e-6 && (e.kind === 0x90 || e.kind === 0x80)) continue;
       const k = CH_OF[e.ch]; if (k && muted[k] && (e.kind === 0x90)) continue;
-      const key = e.ch * 128 + e.msg[1];
-      if (e.kind === 0x90 && !isOff(e)) MO.active.add(key); else if (isOff(e)) { if (!MO.active.has(key)) continue; MO.active.delete(key); }
+      /* 같은 음이 겹쳐 울리는 곳(한 곡에 수십 번)이 있어 끄기 신호는 하나도 빼지 않고 보낸다(v1.27.1 — 빼면 음이 안 꺼져 '삐~'가 남았다).
+         켠 음은 모두 기억해 두고, 멈출 때 하나하나 끈다 */
+      if (e.kind === 0x90 && !isOff(e)) MO.active.add(e.ch * 128 + e.msg[1]);
       try { MO.port.send(e.msg, Math.max(now, at)); } catch (_) {}
     }
     if (MO.clock) while (MO.nextClk < ahead) { try { MO.port.send([0xf8], Math.max(now, MO.nextClk)); } catch (_) {} MO.nextClk += MO.clkStep; }
-    if (now > MO.t0 + (MO.end - MO.from) * 1000 + 300) { stopMidiOut(); offset = 0; if (onEnd) onEnd(); }
+    /* 마지막 이벤트(끄기 신호 포함)까지 다 보낸 뒤에 끝낸다 */
+    if (MO.ptr >= MO.ev.length && now > MO.t0 + (Math.max(MO.end, MO.lastT) - MO.from) * 1000 + 400) { stopMidiOut(); offset = 0; if (onEnd) onEnd(); }
   }
   function playMidiOut(opt) {
     const raw = typeof SongSketch !== 'undefined' ? SongSketch.toMidi(song) : null; if (!raw) throw new Error('no midi');
     const { ev, spt, ppq } = parseMidi(raw);
-    Object.assign(MO, { ev, spt, ptr: 0, from: opt.from || 0, t0: performance.now() + 120, active: new Set(), end: song.bars * 16 * (60 / song.tempo / 4) });
+    Object.assign(MO, { ev, spt, ptr: 0, from: opt.from || 0, t0: performance.now() + 120, active: new Set(), end: song.bars * 16 * (60 / song.tempo / 4), lastT: ev.length ? ev[ev.length - 1].tick * spt : 0 });
     /* 처음부터가 아니어도 악기·볼륨(0틱의 프로그램·CC)은 먼저 보낸다 */
     for (const e of ev) if (e.tick === 0 && (e.kind === 0xc0 || e.kind === 0xb0)) { try { MO.port.send(e.msg); } catch (_) {} }
     if (MO.clock) {
@@ -449,9 +451,10 @@ const Playback = (() => {
   }
   function allOff() {
     if (!MO.port) return; const t = performance.now();
-    for (const key of MO.active) { try { MO.port.send([0x80 | (key >> 7), key & 127, 0], t); } catch (_) {} }
+    /* 켠 적 있는 음마다 끄기를 보낸다(겹친 음 몫까지 두 번) + 서스테인 페달 떼기 + 모든 음 끄기(CC123)·모든 소리 끄기(CC120) — CC123을 무시하는 악기(ReaSynth 등)도 꺼지게 */
+    for (const key of MO.active) { try { const m = [0x80 | (key >> 7), key & 127, 0]; MO.port.send(m, t); MO.port.send(m, t); } catch (_) {} }
     MO.active.clear();
-    for (let c = 0; c < 16; c++) { try { MO.port.send([0xb0 | c, 123, 0], t); MO.port.send([0xb0 | c, 64, 0], t); } catch (_) {} }
+    for (let c = 0; c < 16; c++) { try { MO.port.send([0xb0 | c, 64, 0], t); MO.port.send([0xb0 | c, 123, 0], t); MO.port.send([0xb0 | c, 120, 0], t); } catch (_) {} }
   }
   function stopMidiOut() {
     clearInterval(MO.timer); if (!MO.playing) return;
