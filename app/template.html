@@ -161,6 +161,17 @@ button,select,input,textarea{font:inherit;color:inherit}
 .secbar .info{font-size:14px}.secbar .info b{font-weight:600}.secbar .info small{color:var(--mute);display:block;margin-top:2px}
 .secbar .row{display:flex;flex-wrap:wrap;gap:6px}
 .secbar .hint{font-size:13px;color:var(--mute)}
+#barBar .row,#fbBox .row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.bbTop{display:flex;gap:8px;align-items:flex-start;justify-content:space-between}.bbX{flex:none;min-width:44px;padding:0 12px}
+#barBar .info small{max-height:3em;overflow:auto}
+#barLike[aria-pressed=true],#barDis[aria-pressed=true]{outline:3px solid var(--blue);outline-offset:1px}
+#barNote{margin-top:10px;display:grid;gap:8px}
+#barNote textarea{width:100%;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:#fff;resize:vertical}
+.fbTags{display:flex;flex-wrap:wrap;gap:6px}.fbTags button{min-height:40px;padding:0 12px;border-radius:20px;border:1px solid var(--line);background:#fff;font-size:14px;cursor:pointer}
+.fbTags button[aria-pressed=true]{background:var(--blue);border-color:var(--blue);color:#fff}
+#fbBox details{font-size:14px}#fbBox p,#fbBox ol{margin:4px 0 8px}#fbBox ol{padding-left:20px}#fbKey{flex:1 1 180px;min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:#fff}#fbList{max-height:320px;overflow:auto}#fbBox summary{cursor:pointer;min-height:40px;font:600 15px/1.4 "Noto Sans KR",sans-serif}
+#fbList{list-style:none;margin:0;padding:0;display:grid;gap:6px}#fbList li{display:flex;gap:8px;justify-content:space-between;align-items:center}#fbList .btn{flex:none;min-width:44px;padding:0 12px}
+#floatPlay{position:fixed;right:16px;bottom:calc(16px + env(safe-area-inset-bottom));z-index:6;width:58px;height:58px;border:none;border-radius:50%;background:var(--mint);color:var(--onMint);font-size:22px;line-height:1;cursor:pointer;box-shadow:0 5px 0 var(--mintDk),0 10px 20px rgba(20,50,90,.3)}
 #barBar{position:sticky;top:8px;z-index:5;box-shadow:0 6px 18px rgba(40,70,120,.18)}
 .saved h2 small{font-size:14px;color:var(--mute);font-weight:400}
 .saved .row{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 12px}
@@ -260,7 +271,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
 
   <section class="card2"><div class="twocol">
     <div><h2 style="font-size:20px;margin:0 0 12px">코드 차트</h2>
-      <div class="secbar" id="secBar"><div class="hint" id="keepInfo" hidden></div><div class="hint" id="secHint">마디를 누르면 여러 마디를 골라 👍 좋아요·👎 별로를 남기거나 ‘🔒 이 마디 남기고 새로’로 그 마디만 두고 다시 만들 수 있어요. 왼쪽 색 칸(섹션 이름)을 누르면 그 섹션만 다시 만들거나 고정할 수 있어요.</div>
+      <div class="secbar" id="secBar"><div class="hint" id="keepInfo" hidden></div><div class="hint" id="secHint">마디를 누르면 여러 마디를 골라 👍 좋아요·👎 별로와 코멘트를 남기거나 ‘🔒 이 마디 남기고 새로’로 그 마디만 두고 다시 만들 수 있어요. 왼쪽 색 칸(섹션 이름)을 누르면 그 섹션만 다시 만들거나 고정할 수 있어요.</div>
         <div class="info" id="secInfo" hidden></div>
         <div class="row" id="secActs" hidden>
           <button class="btn" id="secRe" title="이 섹션(같은 이름의 반복 포함)의 코드와 멜로디를 새로">이 섹션 다시</button>
@@ -269,8 +280,30 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
           <button class="btn" id="secLock" aria-pressed="false" title="고정하면 위쪽 ‘코드부터 다시’·‘멜로디만 다시’를 눌러도 그대로">고정</button>
           <button class="btn" id="secOff">선택 해제</button>
         </div></div>
-      <div class="secbar" id="barBar" hidden><div class="info" id="barInfo"></div>
-        <div class="row"><button class="btn primary" id="barLike">👍 좋아요</button><button class="btn warm" id="barDis">👎 별로</button><button class="btn keepb" id="barKeep" title="고른 마디의 코드·멜로디는 그대로 두고, 나머지를 그 멜로디를 모티브로 새로 만들기">🔒 이 마디 남기고 새로</button><button class="btn" id="barPlay">▶ 여기부터</button><button class="btn" id="barClear">선택 해제</button></div></div>
+      <div class="secbar" id="barBar" hidden>
+        <div class="bbTop"><div class="info" id="barInfo"></div><button class="btn bbX" id="barClear" aria-label="선택 해제" title="선택 해제">✕</button></div>
+        <div class="row">
+          <button class="btn primary" id="barLike" aria-pressed="false">👍 좋아요</button>
+          <button class="btn warm" id="barDis" aria-pressed="false">👎 별로</button>
+          <button class="btn" id="barPlay" title="고른 첫 마디부터 재생">▶ 여기부터</button>
+          <button class="btn" id="barStop" hidden>■ 정지</button>
+          <button class="btn keepb" id="barKeep" title="고른 마디의 코드·멜로디는 그대로 두고 나머지를 새로">🔒 이 마디 남기고 새로</button>
+        </div>
+        <div id="barNote" hidden>
+          <div class="fbTags" id="fbTags" role="group" aria-label="무엇에 대한 평가인가요"></div>
+          <textarea id="fbText" rows="2" maxlength="300" aria-label="코멘트" placeholder="코멘트(선택): 예) 여기서 갑자기 어두워져요"></textarea>
+          <button class="btn primary" id="fbDone">남기기</button>
+        </div>
+      </div>
+      <div class="secbar" id="fbBox">
+        <div class="row"><b id="fbN"></b><span class="hint" id="fbSt" role="status"></span></div>
+        <details id="fbConn"><summary>GitHub 자동 저장 연결</summary>
+          <p>한 번만 연결하면 평가와 코멘트가 저장소 이슈에 자동으로 쌓여요. 저장소가 공개라서 코멘트는 누구나 볼 수 있어요.</p>
+          <ol><li><a id="fbLink" target="_blank" rel="noopener">GitHub에서 연결 키 만들기</a>를 열고, Repository access에서 <b>Only select repositories → EzBgm</b>만 고르세요. 권한은 Issues 읽기·쓰기 하나면 돼요.</li><li>만든 키를 아래에 붙여넣으세요. 키는 이 브라우저에만 남고 GitHub로만 보내요.</li></ol>
+          <div class="row"><input type="password" id="fbKey" autocomplete="off" spellcheck="false" aria-label="GitHub 연결 키" placeholder="github_pat_…"><button class="btn primary" id="fbSave">연결</button><button class="btn" id="fbOff" hidden>연결 끊기</button></div>
+        </details>
+        <details><summary>남긴 피드백 보기</summary><ul id="fbList"></ul></details>
+      </div>
       <div class="chart" id="chart"><div class="empty">곡을 만들면 섹션별 코드가 마디 단위로 나옵니다.</div></div></div>
     <div class="diag"><h2 style="font-size:20px;margin:0 0 12px">실제 대중가요와 비교</h2>
       <table><thead><tr><th>지표</th><th>이 곡</th><th id="refHead">참고 실측</th></tr></thead><tbody id="diag"><tr><td colspan="3" class="empty">—</td></tr></tbody></table>
@@ -310,7 +343,8 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
     </div></details></section>
 </div>
 </div>
-<footer class="foot"><div class="wrap"><b>곡 스케치 v1.29.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<button id="floatPlay" hidden aria-label="재생">▶</button>
+<footer class="foot"><div class="wrap"><b>곡 스케치 v1.30.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 <script id="engine">/*__ENGINE__*/</script>
 <script>
 {
@@ -344,7 +378,7 @@ let song=null,params=null,raf=0,downloads=null,exporting=false,sel=null,barEls=[
 const spb=()=>60/song.tempo/4;   /* 16분음표 하나의 초 */
 const playing=()=>Playback.isPlaying();
 const pos=()=>Playback.position();
-function setIcon(){const on=playing();$('#playBtn').classList.toggle('on',on);$('#vinyl').classList.toggle('spin',on);$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');$('#playBtn').setAttribute('aria-label',on?'정지':'재생')}
+function setIcon(){const on=playing();$('#playBtn').classList.toggle('on',on);$('#vinyl').classList.toggle('spin',on);$('#playIcon').setAttribute('d',on?'M6 4h4v16H6zM14 4h4v16h-4z':'M7 4l13 8-13 8z');$('#playBtn').setAttribute('aria-label',on?'정지':'재생');$('#barStop').hidden=!on;const f=$('#floatPlay');f.textContent=on?'■':'▶';f.setAttribute('aria-label',on?'정지':'재생')}
 async function play(fromSec){
   $('#status').textContent=$('#oQual').value==='sf'?'고음질 음원을 불러오는 중… (처음 한 번 약 14MB)':'소리를 준비하는 중…';
   Playback.setQuality($('#oQual').value);
@@ -568,18 +602,65 @@ function runInfo(run){const t0=run[0]*16,t1=(run[run.length-1]+1)*16;
   const roles=run.map(b=>{const s=song.secs.find(x=>b>=x.b0&&b<x.b0+x.n);return s?s.label:''});
   return{bars:run.map(b=>b+1),roles,chords,prog:chords.map(c=>c.roman).filter((v,i,a)=>v!==a[i-1]).join(' – '),names:chords.map(c=>c.name).filter((v,i,a)=>v!==a[i-1]).join(' – ')}}
 function barMark(bi){const sg=curSig();let m=null;for(const r of marks.ratings)if(r.sig===sg&&r.bars.includes(bi+1))m=r.rating;return m}
-function togglePick(bi){picked.has(bi)?picked.delete(bi):picked.add(bi);const d=barEls[bi];if(d){d.classList.toggle('pick',picked.has(bi));d.setAttribute('aria-pressed',String(picked.has(bi)))}showPick()}
-function showPick(){const on=!!(song&&picked.size);$('#barBar').hidden=!on;if(!on)return;
+let curR=null;   /* 방금 👍/👎를 남기고 코멘트를 쓰는 중인 평가 */
+function togglePick(bi){if(curR){closeNote();picked.clear();renderChart()}
+  picked.has(bi)?picked.delete(bi):picked.add(bi);const d=barEls[bi];if(d){d.classList.toggle('pick',picked.has(bi));d.setAttribute('aria-pressed',String(picked.has(bi)))}showPick()}
+function showPick(){const on=!!(song&&picked.size);$('#barBar').hidden=!on;if(!on)curR=null;$('#barNote').hidden=!curR;$('#barKeep').hidden=!!curR;$('#barLike').setAttribute('aria-pressed',String(!!curR&&curR.rating==='like'));$('#barDis').setAttribute('aria-pressed',String(!!curR&&curR.rating==='dislike'));if(!on)return;
   const runs=runsOf(picked).map(runInfo),info=$('#barInfo');info.replaceChildren();
   const b=document.createElement('b');b.textContent=runs.map(r=>r.bars.length>1?r.bars[0]+'–'+r.bars[r.bars.length-1]+'마디':r.bars[0]+'마디').join(', ')+' 선택';
   const sm=document.createElement('small');sm.textContent=runs.map(r=>r.names+'  ('+r.prog+')').join('  ·  ');info.append(b,sm)}
 async function dbPut(col,x){if(!mdb)return;try{await mdb.doc(col+'/'+x.id).set(x)}catch(_){}}
 async function dbDel(col,id){if(!mdb)return;try{await mdb.doc(col+'/'+id).delete()}catch(_){}}
 function rate(kind){if(!song||!picked.size)return;const rec=recipe(),sg=sigOf(rec),bars=[...picked].sort((a,b)=>a-b).map(b=>b+1);
+  const old=marks.ratings.find(r=>r.sig===sg&&r.bars.join()===bars.join());
   for(const r of marks.ratings.filter(r=>r.sig===sg&&r.bars.join()===bars.join())){marks.ratings.splice(marks.ratings.indexOf(r),1);dbDel('ratings',r.id)}
-  const x={id:uid(),at:new Date().toISOString(),rating:kind,sig:sg,bars,song:{title:song.title,genre:song.genre,genreName:song.genreName,mode:song.mode,key:keyOf(0),tempo:song.tempo,copyRef:song.copyRef||0},tags:{arr:song.arrTags||null,harm:[...new Set([...picked].map(b=>{const x=song.secs.find(q=>b>=q.b0&&b<q.b0+q.n);return x?(song.harmSource||{})[x.L]||'':''}))]},runs:runsOf(picked).map(runInfo),recipe:rec};
-  marks.ratings.push(x);saveLocal();dbPut('ratings',x);picked.clear();renderChart();showPick();renderSaved();draw();
+  const x={id:uid(),at:new Date().toISOString(),ver:APPV,rating:kind,about:old&&old.about||[],note:old&&old.note||'',gh:old&&old.gh||undefined,mel:song.tracks.melody.filter(n=>picked.has(Math.floor(n.t/16))).map(n=>[n.t,n.d,n.p].join('.')).join(' '),sig:sg,bars,song:{title:song.title,genre:song.genre,genreName:song.genreName,mode:song.mode,key:keyOf(0),tempo:song.tempo,copyRef:song.copyRef||0},tags:{arr:song.arrTags||null,harm:[...new Set([...picked].map(b=>{const x=song.secs.find(q=>b>=q.b0&&b<q.b0+q.n);return x?(song.harmSource||{})[x.L]||'':''}))]},runs:runsOf(picked).map(runInfo),recipe:rec};
+  marks.ratings.push(x);saveLocal();dbPut('ratings',x);curR=x;renderChart();openNote();renderSaved();renderFb();fbSoon(5000);draw();
   $('#status').textContent=(kind==='like'?'👍 좋아요':'👎 별로')+'로 남겼습니다: '+x.runs.map(r=>r.names).join(' · ')}
+/* ── 피드백 코멘트 · GitHub 자동 저장(v1.30) ──
+   👍/👎를 누르면 평가는 바로 저장되고 코멘트 칸이 열린다(쓰지 않아도 된다). 연결해 두면 평가 하나가 저장소 피드백함 이슈의 댓글 하나로
+   자동으로 올라가고, 고치면 그 댓글이 바뀐다. 키는 사용자가 넣어 이 브라우저에만 둔다(코드·저장소에는 없다). 읽는 쪽: tools/read_feedback.js */
+const APPV=(document.querySelector('.foot b').textContent.match(/v[\d.]+/)||['?'])[0],FB_API='https://api.github.com/repos/shingum08/EzBgm',FB_TITLE='[피드백함] 곡 스케치 마디 평가',FK='songsketch.gh.v1';
+const ABOUT=['코드 진행','멜로디','리듬·반주','악기·소리'];
+for(const t of ABOUT){const b=document.createElement('button');b.type='button';b.textContent=t;b.setAttribute('aria-pressed','false');b.addEventListener('click',()=>{if(!curR)return;const i=curR.about.indexOf(t);i<0?curR.about.push(t):curR.about.splice(i,1);b.setAttribute('aria-pressed',String(i<0));touchNote()});$('#fbTags').append(b)}
+function touchNote(){if(!curR)return;delete curR.sent;saveLocal();renderFb();fbSoon(5000)}
+function openNote(){showPick();$('#fbText').value=curR.note||'';for(const b of $('#fbTags').children)b.setAttribute('aria-pressed',String(curR.about.includes(b.textContent)))}
+function closeNote(){if(curR){dbPut('ratings',curR);fbSoon(0)}curR=null}
+$('#fbText').addEventListener('input',()=>{if(curR){curR.note=$('#fbText').value.replace(/\s+/g,' ').trim();touchNote()}});
+$('#fbDone').addEventListener('click',()=>{closeNote();picked.clear();renderChart();showPick();draw();$('#status').textContent='피드백을 남겼습니다. '+(gh.key?'GitHub에 자동으로 저장해요.':'‘GitHub 자동 저장 연결’을 해 두면 저장소에도 쌓여요.')});
+const barsTxt=x=>x.runs.map(r=>r.bars.length>1?r.bars[0]+'–'+r.bars[r.bars.length-1]:String(r.bars[0])).join(', ')+'마디';
+const fbLine=x=>(x.rating==='like'?'👍':'👎')+' '+barsTxt(x)+' ('+[...new Set(x.runs.flatMap(r=>r.roles))].join('·')+') '+x.runs.map(r=>r.names+' ['+r.prog+']').join(' / ')+((x.about||[]).length?' · '+x.about.join(', '):'')+(x.note?' — '+x.note:'');
+const unsent=()=>marks.ratings.filter(x=>!x.sent&&x.runs&&x.recipe);
+let gh={key:'',issue:0},fbT=0,fbBusy=false,fbErr='';try{gh=Object.assign(gh,JSON.parse(localStorage.getItem(FK)||'{}'))}catch(_){}
+const ghSave=()=>{try{gh.key?localStorage.setItem(FK,JSON.stringify(gh)):localStorage.removeItem(FK)}catch(_){}};
+async function ghCall(method,path,body){const r=await fetch(FB_API+path,{method,headers:Object.assign({Accept:'application/vnd.github+json',Authorization:'Bearer '+gh.key},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined,cache:'no-store'});
+  if(!r.ok){const e=new Error(r.status===401?'연결 키가 맞지 않거나 기한이 지났어요':r.status===403||r.status===404?'키에 EzBgm 저장소의 Issues 쓰기 권한이 없어요':'GitHub 응답 '+r.status);e.status=r.status;throw e}return r.status===204?null:r.json()}
+async function fbIssueNo(){if(gh.issue)return gh.issue;const L=await ghCall('GET','/issues?state=all&creator=shingum08&per_page=100');const f=L.find(x=>x.title===FB_TITLE&&!x.pull_request);
+  gh.issue=f?f.number:(await ghCall('POST','/issues',{title:FB_TITLE,body:'곡 스케치 앱에서 남긴 마디 평가와 코멘트가 댓글로 자동으로 쌓입니다. 읽기: `tools/read_feedback.js`'})).number;ghSave();return gh.issue}
+const fbBody=x=>'**'+x.song.title+'**\n'+fbLine(x)+'\n\n<details><summary>데이터</summary>\n\n```json\n'+JSON.stringify({v:1,id:x.id,at:x.at,ver:x.ver||'',rating:x.rating,bars:x.bars,about:x.about||[],note:x.note||'',runs:x.runs.map(r=>({bars:r.bars,roles:r.roles,names:r.names,prog:r.prog})),harm:x.tags&&x.tags.harm,mel:x.mel||'',recipe:x.recipe}).replace(/`/g,"'")+'\n```\n</details>';
+function fbSoon(ms){clearTimeout(fbT);if(gh.key)fbT=setTimeout(fbSync,ms)}
+/* 못 올린 것을 하나씩 올린다. 올리는 사이에 고쳤으면(rev가 다르면) 다시 올린다. 실패하면 남겨 두고 다음 평가·접속·온라인 때 다시 */
+async function fbSync(){if(fbBusy||!gh.key)return;fbBusy=true;fbErr='';renderFb();
+  try{const no=await fbIssueNo();for(let n=0;n<200&&gh.key;n++){const x=unsent()[0];if(!x)break;const b=fbBody(x);let r;
+      try{r=x.gh?await ghCall('PATCH','/issues/comments/'+x.gh,{body:b}):await ghCall('POST','/issues/'+no+'/comments',{body:b})}
+      catch(e){if(x.gh&&e.status===404){delete x.gh;r=await ghCall('POST','/issues/'+no+'/comments',{body:b})}else throw e}
+      x.gh=r.id;if(!marks.ratings.includes(x)){const y=marks.ratings.find(q=>q.sig===x.sig&&q.bars.join()===x.bars.join());if(y&&!y.gh)y.gh=r.id;else if(!y)await ghCall('DELETE','/issues/comments/'+r.id)}
+      if(fbBody(x)===b)x.sent=new Date().toISOString();saveLocal();renderFb();if(unsent().length)await new Promise(ok=>setTimeout(ok,1000))}}
+  catch(e){fbErr=e.status?e.message:'인터넷 연결을 확인해 주세요';if(e.status===404||e.status===410){gh.issue=0;ghSave()}}
+  finally{fbBusy=false;renderFb()}}
+function renderFb(){const u=unsent().length,n=marks.ratings.length;$('#fbN').textContent='피드백 '+n+'개';
+  $('#fbSt').textContent=!gh.key?'이 브라우저에만 저장돼요':fbErr?'GitHub에 못 올렸어요: '+fbErr+' ('+u+'개 대기)':u?'GitHub에 저장하는 중… '+u+'개':'GitHub에 모두 저장됨 ✓';
+  $('#fbOff').hidden=!gh.key;$('#fbConn').firstElementChild.textContent=gh.key?'GitHub 자동 저장 켜짐':'GitHub 자동 저장 연결';
+  const L=$('#fbList');L.replaceChildren();for(const x of marks.ratings.filter(x=>x.runs).slice(-50).reverse()){const li=document.createElement('li'),sp=document.createElement('span'),bt=document.createElement('button');sp.textContent=x.song.title+' · '+fbLine(x);bt.className='btn';bt.textContent='✕';bt.setAttribute('aria-label','이 피드백 지우기');
+    bt.addEventListener('click',()=>{if(curR===x){curR=null;showPick()}marks.ratings.splice(marks.ratings.indexOf(x),1);dbDel('ratings',x.id);if(x.gh&&gh.key)ghCall('DELETE','/issues/comments/'+x.gh).catch(()=>{});saveLocal();renderFb();renderSaved();if(song)renderChart()});li.append(sp,bt);L.append(li)}}
+$('#fbLink').href='https://github.com/settings/personal-access-tokens/new?name=EzBgm-feedback&description='+encodeURIComponent('곡 스케치 피드백 자동 저장')+'&target_name=shingum08&expires_in=365&issues=write';
+$('#fbSave').addEventListener('click',()=>{const k=$('#fbKey').value.trim();if(!k)return;$('#fbKey').value='';gh={key:k,issue:0};ghSave();$('#fbConn').open=false;fbSync()});
+$('#fbOff').addEventListener('click',()=>{gh={key:'',issue:0};fbErr='';ghSave();renderFb()});
+window.addEventListener('online',()=>fbSoon(500));
+$('#barStop').addEventListener('click',()=>{plOff();stop()});
+/* 위쪽 재생 버튼이 화면 밖이면 떠 있는 재생·정지 버튼 */
+$('#floatPlay').addEventListener('click',()=>$('#playBtn').click());
+if(window.IntersectionObserver)new IntersectionObserver(es=>{$('#floatPlay').hidden=es[es.length-1].isIntersecting}).observe($('#playBtn'));
 $('#barLike').addEventListener('click',()=>rate('like'));$('#barDis').addEventListener('click',()=>rate('dislike'));
 /* 🔒 이 마디 남기고 새로(v1.27): 고른 마디의 코드·멜로디를 그 섹션 자리(L·k)로 넘기고 코드·멜로디 시드를 새로(고정 섹션은 그대로) — 엔진이 나머지를 그 멜로디를 모티브로 잇는다 */
 $('#barKeep').addEventListener('click',()=>{if(!song||!picked.size||!params)return;
@@ -592,7 +673,7 @@ $('#barKeep').addEventListener('click',()=>{if(!song||!picked.size||!params)retu
   build(Object.assign({},params,{harmSeed:rnd(),melSeed:rnd(),secSeeds:sd,keep:[...K.values()]}),true);if(!song)return;
   const msg=lbl+'을 남기고 나머지를 새로 만들었어요. 남긴 마디(🔒)는 그 섹션이 나올 때마다 그대로고, 그 멜로디를 모티브로 이어 붙였어요.';$('#status').textContent=msg;
   const f=s0&&song.secs.find(x=>x.L===s0.L);if(f)play(f.b0*16*spb()).then(()=>{$('#status').textContent=msg+' — 그 섹션부터 재생 중'})});
-$('#barClear').addEventListener('click',()=>{picked.clear();renderChart();showPick();draw()});
+$('#barClear').addEventListener('click',()=>{closeNote();picked.clear();renderChart();showPick();draw()});
 $('#barPlay').addEventListener('click',()=>{if(!song||!picked.size)return;plOff();play(Math.min(...picked)*16*spb())});
 function setFav(){const on=!!(song&&marks.songs.some(x=>x.sig===curSig()));$('#favBtn').textContent=on?'♥ 저장됨':'♡ 저장';$('#favBtn').setAttribute('aria-pressed',String(on))}
 $('#favBtn').addEventListener('click',()=>{if(!song)return;const rec=recipe(),sg=sigOf(rec),had=marks.songs.find(x=>x.sig===sg);
@@ -622,7 +703,7 @@ $('#mkImport').addEventListener('change',async ev=>{const f=ev.target.files&&ev.
     const hr=new Set(marks.ratings.map(x=>x.id)),hs=new Set(marks.songs.map(x=>x.id)),hsig=new Set(marks.songs.map(x=>x.sig));
     for(const x of v.ratings)if(x&&x.id&&typeof x.sig==='string'&&Array.isArray(x.bars)&&!hr.has(x.id)){marks.ratings.push(x);dbPut('ratings',x);a++}
     for(const x of v.songs)if(x&&x.id&&x.recipe&&typeof x.sig==='string'&&!hs.has(x.id)&&!hsig.has(x.sig)){marks.songs.push(x);dbPut('songs',x);b++}
-    saveLocal();setFav();renderSaved();if(song){renderChart();draw()}$('#status').textContent='기록을 가져왔습니다: 마디 평가 '+a+'개, 저장한 곡 '+b+'곡.'}
+    saveLocal();setFav();renderSaved();if(song){renderChart();draw()}$('#status').textContent='기록을 가져왔습니다: 마디 평가 '+a+'개, 저장한 곡 '+b+'곡.';renderFb()}
   catch(e){$('#status').textContent='가져오지 못했습니다: '+(e&&e.message||e)}});
 /* Claude 아티팩트: db(ratings·songs)와 합치기 — 읽기가 끝난 뒤에만 이 브라우저에만 있던 기록을 올린다 */
 async function dbSync(){try{const d=await window.claude.use('db');if(!d)return;
@@ -659,7 +740,7 @@ $('#ubClear').addEventListener('click',()=>ubUse(null,null,true).then(()=>{$('#s
 (async()=>{try{const d=await ubDb();const v=await new Promise(res=>{const q=d.transaction('bank').objectStore('bank').get('user');q.onsuccess=()=>res(q.result);q.onerror=()=>res(null)});if(v&&v.buf)await ubUse(v.buf,v.name,false)}catch(_){}})();
 if(window.claude&&window.claude.use){window.claude.use('downloads').then(d=>{downloads=d}).catch(()=>{});dbSync()}
 document.addEventListener('keydown',ev=>{if(ev.code==='Space'&&!/TEXTAREA|INPUT|SELECT|BUTTON/.test(document.activeElement.tagName)&&song){ev.preventDefault();$('#playBtn').click()}});
-build(Object.assign(readOpts(),{seed:20261211}));
+build(Object.assign(readOpts(),{seed:20261211}));renderFb();fbSoon(1500);
 }
 </script>
 </body>
