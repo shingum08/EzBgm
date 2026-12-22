@@ -108,7 +108,7 @@ const SongSketch = (() => {
     battle:   { group: 'game', ex: '긴박한 게임 전투 BGM, 루프', name: '게임 · 전투', tempo: [140, 168], minor: 0.85, harm: 'dark', rhyT: 'fast', drums: 'battle', bass: 'octave', comp: 'ostinato', pad: 'brassHit', lead: 'piano', drive: { npb: 5.4, share: 0.6 }, inst: { melody: 'piano', keys: 'strings', pad: 'brass', bass: 'fbass' }, keyChange: 0.2, sparse: 0, center: 72, form: 'loop', reverb: .16 },
     boss:     { group: 'game', ex: '웅장하고 어두운 보스전 BGM', name: '게임 · 보스전', tempo: [150, 176], minor: 1, harm: 'dark', rhyT: 'fast', drums: 'epic', bass: 'octave', comp: 'ostinato', pad: 'choirPad', lead: 'brass', drive: { npb: 4.6, share: 0.45 }, inst: { melody: 'brass', keys: 'strings', pad: 'choir', bass: 'fbass' }, keyChange: 0.1, sparse: 0, center: 66, form: 'loop', reverb: .24 },
     dungeon:  { group: 'game', ex: '어둡고 신비로운 던전 BGM', name: '게임 · 던전·미스터리', tempo: [68, 88], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'pulse', bass: 'drone', comp: 'pizz', pad: 'slowPad', lead: 'celesta', inst: { melody: 'celesta', keys: 'pizz', pad: 'strings', bass: 'strings' }, keyChange: 0, sparse: 0.35, center: 72, form: 'loop', reverb: .45 },
-    casual:   { group: 'game', ex: '귀엽고 통통 튀는 퍼즐 게임 BGM', name: '게임 · 퍼즐·캐주얼', tempo: [112, 132], minor: 0.15, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'mallet', pad: null, lead: 'glock', inst: { melody: 'glock', keys: 'marimba', bass: 'pizz' }, keyChange: 0.1, sparse: 0, center: 76, form: 'loop', reverb: .16 },
+    casual:   { group: 'game', ex: '귀엽고 통통 튀는 퍼즐 게임 BGM', name: '게임 · 퍼즐·캐주얼', tempo: [112, 132], minor: 0.15, harm: 'asis', rhyT: 'mid', drums: 'light', bass: 'staccato', comp: 'mallet', pad: null, lead: 'glock', inst: { melody: 'glock', keys: 'marimba', bass: 'pizz' }, keyChange: 0.1, sparse: 0, center: 78, form: 'loop', reverb: .16 },
     chiptune: { group: 'game', ex: '8비트 칩튠 레트로 게임 BGM', name: '게임 · 칩튠 레트로', tempo: [132, 160], minor: 0.35, harm: 'rock', rhyT: 'fast', drums: 'pop', bass: 'octave', comp: 'chip', pad: null, lead: 'square', inst: { melody: 'square', keys: 'square', bass: 'sbass' }, keyChange: 0.3, sparse: 0, center: 74, form: 'loop', reverb: .06 },
     menu:     { group: 'game', ex: '편안한 게임 메뉴·로비 BGM', name: '게임 · 메뉴·로비', tempo: [88, 104], minor: 0.3, harm: 'jazzy', rhyT: 'mid', drums: 'lofi', bass: 'sub', comp: 'lofi', pad: 'warm', lead: 'vibes', inst: { melody: 'vibes', keys: 'epiano', pad: 'warmpad', bass: 'fbass' }, keyChange: 0, sparse: 0.15, center: 72, form: 'loop', swing: 0.4, reverb: .3 },
     fanfare:  { group: 'game', ex: '스테이지 클리어 승리 팡파르', name: '게임 · 승리 팡파르', tempo: [108, 132], minor: 0, harm: 'fanfare', rhyT: 'mid', drums: 'march', bass: 'staccato', comp: 'brassStab', pad: 'strings', lead: 'trumpet', inst: { melody: 'trumpet', keys: 'brass', pad: 'strings', bass: 'tuba' }, keyChange: 0, sparse: 0, center: 72, form: 'jingle', reverb: .22 },
@@ -261,6 +261,17 @@ const SongSketch = (() => {
       return (lenOf[L] = snapBars(+pickW(r, Object.entries(d).filter(([k]) => +k > 0))));
     };
     let secs = tplEntry.map(([L, n, role]) => ({ L, n: barsFor(L, role, n), role }));
+    /* v1.29(규칙 — GRAMMAR §26): 브리지·프리코러스는 4마디 이상(실측 길이 분포의 1~2마디짜리는 연결구라 새 악상을 담기엔 짧다).
+       후렴 묶음이 첫 벌스보다 짧으면 벌스 길이가 될 때까지 두 배로 — 같은 글자 후렴은 길이를 맞춘다 */
+    for (const s of secs) if ((s.role === 'bridge' || s.role === 'pre') && s.n < 4) s.n = 4;
+    { const v1 = secs.find(s => s.role === 'verse'), nL = {};
+      if (v1) for (let i = 0; i < secs.length; i++) {
+        if (secs[i].role !== 'chorus' || (i > 0 && secs[i - 1].role === 'chorus')) continue;
+        let e = i; while (e + 1 < secs.length && secs[e + 1].role === 'chorus') e++;
+        const grp = secs.slice(i, e + 1), tot = () => grp.reduce((a, s) => a + Math.max(s.n, nL[s.L] || 0), 0);
+        for (let k = 0; k < 3 && tot() < v1.n; k++) for (const s of grp) nL[s.L] = Math.min(16, Math.max(s.n, nL[s.L] || 0) * 2);
+      }
+      for (const s of secs) if (s.role === 'chorus' && nL[s.L] > s.n) s.n = nL[s.L]; }
     secs = secs.filter(s => !(s.role === 'inst' && s.n <= 2 && r() < 0.6));   /* 1~2마디 짧은 간주는 대부분 생략 */
     if (secs[0].role !== 'intro') secs.unshift({ L: 'i', n: 4, role: 'intro' });
     secs.forEach(s => { if (s.role === 'intro') s.n = Math.min(s.n, 8); });
@@ -697,7 +708,8 @@ const SongSketch = (() => {
       const k = c.deg + c.q;
       if (!pick[k]) {
         let opts = null;
-        if (QD && QD[c.deg]) opts = Object.entries(QD[c.deg]).filter(([q]) => (c.q === 'M' ? ['M', 'M7', 'add9', '6'] : ['m', 'm7']).includes(q));
+        /* v1.29: △7은 7음이 조 안에 있는 자리(I·IV, 빌린 ♭II·♭III·♭VI·♭VII)에만 — 샘플 통계(오디오 추정)를 따라 V·II·III·VI에 △7이 붙던 것(G△7→C)을 막는다 */
+        if (QD && QD[c.deg]) opts = Object.entries(QD[c.deg]).filter(([q]) => (c.q === 'M' ? ['M', 'M7', 'add9', '6'] : ['m', 'm7']).includes(q) && !(q === 'M7' && !SCALE.has(mod12(c.deg + 11))));
         if (!opts || !opts.length) opts = SIMPLE[c.deg] === c.q && pal[c.deg] ? pal[c.deg] : [[c.q, 1]];
         pick[k] = pickW(r, opts);
       }
@@ -797,6 +809,21 @@ const SongSketch = (() => {
     }
     return out;
   }
+  /* 끝이 으뜸화음인 섹션을 반종지로(v1.29): 끝 으뜸화음이 2마디면 마지막 한 마디만, 한 마디 이하면 그 자리를 V(단조 V7)로.
+     바로 앞이 반마디 V면 그 앞 화음을 늘리고(ii· V· | I → ii | V), 한 마디 V면 버금딸림으로 바꾼다(V | I → IV | V) */
+  function openEnding(h0, mode) {
+    const TON = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, n = h0.length;
+    if (n < 4 || h0[n - 1].deg !== TON) return h0;
+    const h = h0.slice();
+    let st = n - 1; while (st > 0 && h[st - 1].deg === TON && n - st < 4) st--;
+    const from = n - st > 2 ? n - 2 : st;
+    for (let i = from; i < n; i++) h[i] = { deg: V, q: mode === 'minor' ? '7' : 'M', bass: null };
+    let k = 0; while (from - 1 - k >= 0 && h[from - 1 - k].deg === V && k < 2) k++;
+    if (k === 1 && from - 2 >= 0 && h[from - 2].deg !== V) h[from - 1] = h[from - 2];
+    else if (k >= 1) for (let j = 1; j <= k; j++) h[from - j] = mode === 'minor' ? { deg: 2, q: 'm', bass: null } : { deg: 5, q: 'M', bass: null };
+    else fixApproach(h, from, 'dom', mode);
+    return h;
+  }
   function planHarmony(r0, form, opt, G) {
     const st = S(), byL = {}, srcL = {};
     const need = {}, roleOf = {};
@@ -840,7 +867,8 @@ const SongSketch = (() => {
         const f7 = sty && sty.meta && sty.meta.flat7;
         if (f7 && opt.mode === 'major') for (let b = 2; b + 1 < need[L]; b += 4) {
           const c = h[2 * b], nx = h[2 * b + 2];
-          if (c && nx && [5, 2, 4].includes(c.deg) && nx.deg === 7 && h[2 * b + 1].deg === c.deg && r() < f7) h[2 * b] = h[2 * b + 1] = { deg: 10, q: 'M', bass: null };
+          const pvc = h[2 * b - 1], led = pvc && /^(7|9|13)$/.test(pvc.q) && mod12(c.deg - pvc.deg) === 5;   /* v1.29: 부속7(VI7→ii)이 향하던 화음은 그대로 */
+          if (c && nx && !led && [5, 2, 4].includes(c.deg) && nx.deg === 7 && h[2 * b + 1].deg === c.deg && r() < f7) h[2 * b] = h[2 * b + 1] = { deg: 10, q: 'M', bass: null };
         }
         h = colorTriads(r, h, G.harm, opt.mode, sty);
         if (opt.dreamy) h = h.map(c => (c.q === 'M' && (c.deg === 0 || c.deg === 5) && r() < 0.45) ? Object.assign({}, c, { q: c.deg === 5 ? 'M7' : 'add9' }) : c);
@@ -870,6 +898,20 @@ const SongSketch = (() => {
       if (opt.harmony === 'simple' || opt.harmony === 'simple7') byL[L] = byL[L].map((c, i, a) => simplifyChord(c, a[i + 1], opt.mode, a[i - 1], opt.harmony === 'simple7'));
       else if (opt.harmony === 'color') byL[L] = fixChromatic(colorize(r, srcL[L] === 'style' ? byL[L] : toks.map(parseTok), G.harm, opt.mode), opt.mode);
       else byL[L] = fixChromatic(byL[L], opt.mode);   /* 다채롭게(실측 진행)도 흐름 없는 조 밖 코드는 정리 */
+    }
+    /* v1.29(규칙 — GRAMMAR §26): 섹션 끝을 열어 둔다. 실측에서 벌스가 으뜸화음으로 끝나는 비율은 한국 17%·일본 25%(장조)인데
+       규칙 진행은 41~47%, 프리코러스는 53~64%였다 — 섹션마다 마침표가 찍혀 다음 섹션으로 끌려가지 않았다.
+       프리코러스는 항상, 벌스는 55%를 반종지(…V)로 바꾼다. 원곡 진행(copy)·마지막 선율 섹션·어두운/드론/루프 화성의 벌스는 그대로 */
+    if (opt.harmony === 'color') {
+      const lastL = form.secs.filter(s => MELODIC.has(s.role)).slice(-1)[0].L;
+      for (const L of melodic) {
+        if (!byL[L] || srcL[L] === 'copy' || L === lastL || G.harm === 'drone') continue;
+        if (roleOf[L] === 'pre') byL[L] = openEnding(byL[L], opt.mode);
+        else if (roleOf[L] === 'verse' && !['dark', 'loop', 'fanfare'].includes(G.harm)) {
+          const rv = mulberry32((Math.floor((opt.rngH ? opt.rngH(L) : r0)() * 4294967296) ^ 0x51ed270b) >>> 0);
+          if (rv() < 0.55) byL[L] = openEnding(byL[L], opt.mode);
+        }
+      }
     }
     const simpleH = opt.harmony === 'simple' || opt.harmony === 'simple7', sev = opt.harmony === 'simple7' || (opt.harmony === 'color' && (G.harm === 'jazzy' || G.harm === 'airy'));
     const tonicTok = opt.mode === 'minor' ? { deg: 9, q: sev || (!simpleH && (G.harm === 'airy' || G.harm === 'drone')) ? 'm7' : 'm', bass: null } : { deg: 0, q: sev ? 'M7' : simpleH ? 'M' : G.harm === 'jazzy' ? 'M7' : (G.harm === 'airy' || G.harm === 'drone' ? 'add9' : 'M'), bass: null };
@@ -1000,7 +1042,7 @@ const SongSketch = (() => {
     const { lo, hi, center, top } = regs;
     const cap = sec.role === 'chorus' ? top : sec.role === 'bridge' ? top - 1 : top - 3;
     const goal = t => { const x = clamp(t / (n * 16), 0, 1); const arch = Math.sin(Math.PI * Math.min(1, x * 1.15)); return center - 1.5 + 3.5 * arch + (sec.role === 'chorus' && x > 0.4 && x < 0.8 ? 2 : 0); };
-    let prev = prevPitch, prevNCT = false;
+    let prev = prevPitch, prevNCT = false, run = 1;   /* run: 같은 음이 이어진 횟수 */
     const byBar = {};
     notes.forEach((nt, i) => {
       const c = chordsAt(Math.max(0, nt.t)), ct = melodyTones(c);
@@ -1018,8 +1060,11 @@ const SongSketch = (() => {
       }
       const cands = [];
       /* 코드톤 모드(규칙): 코드 밖 음은 박자 사이(16분 위치가 4의 배수 아님)의 8분음표 이하 + 온음계 + 앞 음(코드톤)에서 2반음 이내일 때만.
-         코드 밖 음 다음 음은 2반음 이내의 코드톤으로 풀린다(경과음·이웃음) */
-      const nctSlot = M.strict && !strong && !isLast && nt.t % 4 !== 0 && nt.d <= 2 && prev !== null && !prevNCT;
+         코드 밖 음 다음 음은 2반음 이내의 코드톤으로 풀린다(경과음·이웃음).
+         v1.29(규칙 — GRAMMAR §26): 약박(2·4박)의 4분음 이하 자리에도 경과음을 '길잡이'로 고를 수 있다. 이 자리의 코드 밖 음은
+         마무리 검사(fitMelodyToChords)가 가장 가까운 코드톤으로 옮기므로 최종 멜로디의 코드 밖 음은 여전히 박자 사이 짧은 음뿐이고,
+         다음 음이 길잡이에서 2반음 안 코드톤으로 이어져 분산화음처럼 뛰던 선율이 순차로 이어진다(도약 46% → 32%, 실측 26~32%) */
+      const nctSlot = M.strict && !strong && !isLast && (nt.t % 4 !== 0 ? nt.d <= 2 : nt.d <= 4) && prev !== null && !prevNCT;
       for (let m = lo; m <= Math.min(hi, cap); m++) {
         const rel = mod12(m - keyRef), isCT = ct.includes(rel);
         if (M.strict) {
@@ -1027,12 +1072,14 @@ const SongSketch = (() => {
           else if (!isCT && !(nctSlot && SCALE.has(rel) && Math.abs(m - prev) >= 1 && Math.abs(m - prev) <= 2)) continue;
         }
         let w = (strong ? M.degS : M.degW)[rel] || 0.0005;
-        if (M.strict && !isCT) w *= 0.35;
+        if (M.strict && !isCT) w *= 1.6;   /* v1.29: 벌점(×0.35) 대신 가산 — 경과음이 실측만큼 나오게(§26) */
         if (strong) w *= isCT ? M.ctOn : M.ctOff;   /* 실측 강박 코드톤: 중국 77% · 일본 64% */
+        /* v1.29(규칙, §26): △7·△9 코드 위에서 근음을 1박 이상 끌면 반주의 7음과 단2도·단9도로 부딪힌다 — 3음·5음·7음 쪽으로 */
+        if (M.strict && nt.d >= 4 && (c.q === 'M7' || c.q === 'M9') && rel === mod12(c.deg)) w *= 0.1;
         if (prev !== null) {
           const d = clamp(m - prev, -12, 12);
           if (Math.abs(m - prev) > 12) continue;
-          w *= Math.pow((M.ivW[d] || 0.0003), M.ivExp) * (d === 0 ? M.repW : 1) * (d === 1 || d === -1 ? M.semiBoost : 1);
+          w *= Math.pow((M.ivW[d] || 0.0003), M.ivExp) * (d === 0 ? M.repW * (M.strict && run >= 3 ? 0.2 : 1) : 1) * (d === 1 || d === -1 ? M.semiBoost : 1);   /* v1.29: 같은 음 4번째부터는 드물게 */
           if (ref) { const want = ref.d; if (ref.mode === 'iv') w *= (d === want ? 40 : 0.25); else w *= (Math.sign(d) === Math.sign(want) ? 4 : 0.4); }
         }
         const g = goal(Math.max(0, nt.t)); w *= Math.exp(-((m - g) * (m - g)) / (2 * 4.2 * 4.2));
@@ -1046,6 +1093,7 @@ const SongSketch = (() => {
         for (let dd = 0; dd <= 7; dd++) { if (ct.includes(mod12(base - dd - keyRef))) { m = base - dd; break; } if (ct.includes(mod12(base + dd - keyRef))) { m = base + dd; break; } }
       }
       prevNCT = M.strict && !ct.includes(mod12(m - keyRef));
+      run = m === prev ? run + 1 : 1;
       nt.p = m; prev = m;
     });
     return notes;
@@ -1392,7 +1440,7 @@ const SongSketch = (() => {
           const passing = nt.t % 4 !== 0 && nt.d <= 2 && SCALE.has(mod12(nt.p - kr(ch))) && pv && nx && near(pv, nt) && near(nt, nx) && isCT(pv) && isCT(nx);
           if (!passing) {
             const ct = pcs(ch); let best = nt.p, bs = Infinity;
-            for (let m = nt.p - 6; m <= nt.p + 6; m++) if (ct.includes(mod12(m))) { const sc = Math.abs(m - nt.p) + (pv ? 0.3 * Math.abs(m - pv.p) : 0) + (m === (pv && pv.p) ? 0.4 : 0); if (sc < bs) { bs = sc; best = m; } }
+            for (let m = nt.p - 6; m <= nt.p + 6; m++) if (ct.includes(mod12(m))) { const pp = melody[i - 2], sc = Math.abs(m - nt.p) + (pv ? 0.3 * Math.abs(m - pv.p) : 0) + (m === (pv && pv.p) ? (pp && pp.p === pv.p ? 2.2 : 0.4) : 0);   /* v1.29: 같은 음이 세 번 이어지게 옮기지는 않는다 */ if (sc < bs) { bs = sc; best = m; } }
             if (best !== nt.p) { nt.p = best; moved++; }
           }
         }
@@ -1481,6 +1529,59 @@ const SongSketch = (() => {
     if (k === 'pre' || (role === 'pre' && n < src.length)) t = src.slice(Math.max(0, src.length - n));
     while (t.length < n) t.push(...src);
     return t.slice(0, n).map(x => Object.assign(parseTok(x), { idm: 1 }));
+  }
+  /* 곡 끝음(v1.29, 규칙 — GRAMMAR §26): 마지막 멜로디 음이 으뜸음인 곡이 33%뿐이고 15%는 V 위의 레·파·시에서 멈췄다.
+     ① 끝음이 으뜸화음 위의 3음·5음이면 절반은 가장 가까운 으뜸음으로, ② 으뜸화음이 아닌 화음 위에서 멈췄고 뒤에 으뜸화음이 오면
+     그 첫 박에 으뜸음을 하나 더 놓는다(△7·△9로 끝나면 근음 대신 5음 — 7음과 부딪히지 않게). 루프 카테고리는 처음으로 돌아가므로 그대로 */
+  function resolveEnding(r, song, melody, G, keptAt) {
+    if (!melody.length || G.form === 'loop') return 0;
+    const TON = song.mode === 'minor' ? 9 : 0, last = melody[melody.length - 1];
+    /* 사용자가 남긴 마디(v1.27)의 음은 건드리지 않는다 */
+    if (keptAt && song.secs[last.sec] && keptAt.has(last.sec + ':' + (Math.floor(last.t / 16) - song.secs[last.sec].b0))) return 0;
+    const ci = (() => { for (let i = song.chords.length - 1; i >= 0; i--) if (song.chords[i].t <= last.t) return i; return 0; })();
+    const ch = song.chords[ci], kr = song.keyRef + (ch.sec.shift || 0), pc = mod12(last.p - kr);
+    let pLo = Infinity, pHi = -Infinity; for (const m of melody) { if (m.p < pLo) pLo = m.p; if (m.p > pHi) pHi = m.p; }   /* 곡이 이미 쓴 음역 안에서만 */
+    const nearPc = (p, want) => { let best = null, bs = Infinity; for (let m = Math.max(pLo, p - 7); m <= Math.min(pHi, p + 7); m++) if (mod12(m - kr) === want) { const sc = Math.abs(m - p) + (m > p ? 0.5 : 0); if (sc < bs) { bs = sc; best = m; } } return best; };
+    const m7 = c => c.q === 'M7' || c.q === 'M9';
+    if (ch.c.deg === TON) {
+      if (pc === TON || m7(ch.c)) return 0;
+      const third = pc === mod12(TON + (song.mode === 'minor' ? 3 : 4)), fifth = pc === mod12(TON + 7);
+      if ((third || fifth) && r() >= 0.5) return 0;
+      const np = nearPc(last.p, TON); if (np === null) return 0;
+      last.p = np; return 1;
+    }
+    const nx = song.chords.slice(ci + 1).find(c => c.c.deg === TON && (c.sec.shift || 0) === (ch.sec.shift || 0));
+    if (!nx || nx.t >= song.bars * 16 || nx.t - (last.t + last.d) > 16) return 0;   /* 한 마디 넘게 떨어진 으뜸화음에는 붙이지 않는다 */
+    if (last.t + last.d > nx.t) last.d = Math.max(1, nx.t - last.t);
+    const si = song.secs.indexOf(nx.sec), np = nearPc(last.p, m7(nx.c) ? mod12(TON + 7) : TON);
+    if (np === null) return 0;
+    melody.push({ t: nx.t, d: Math.max(1, Math.min(nx.d, 8, song.bars * 16 - nx.t)), p: np, v: last.v, sec: si < 0 ? last.sec : si, bar: Math.floor(nx.t / 16) - (nx.sec.b0 || 0) });
+    return 2;
+  }
+  /* 멜로디가 반주에 묻히지 않게(v1.29, 규칙 — GRAMMAR §26): 건반 트랙의 최고음이 같은 때의 멜로디 음 이상인 경우가
+     테크 58%·칩튠 48%·브이로그 48%·발라드 36%·댄스 34%였다(댄스·칩튠은 음색도 같다).
+     섹션에서 멜로디 음의 20% 넘게 덮이면 그 섹션 건반을 한 옥타브 내리고(최저음이 G2 아래로 가면 내리지 않음),
+     그래도 멜로디 음 이상인 건반 음은 그 음만 한 옥타브 내린다 */
+  function clearMelody(song, melody) {
+    const K = song.tracks.keys; if (!K || !K.length || !melody.length) return { secs: 0, notes: 0 };
+    const ps = e => e.chord ? e.chord : [e.p];
+    let nSec = 0, nNote = 0;
+    song.secs.forEach((sc, si) => {
+      const t0 = sc.b0 * 16, t1 = t0 + sc.n * 16;
+      const ms = melody.filter(m => m.sec === si && m.d >= 2), ks = K.filter(e => e.t < t1 && e.t + e.d > t0 && e.t >= t0);
+      if (ms.length < 3 || !ks.length) return;
+      const over = () => { let u = 0; for (const m of ms) { let top = -1; for (const e of ks) if (e.t <= m.t && e.t + e.d > m.t) for (const p of ps(e)) if (p !== null && p !== undefined && p > top) top = p; if (top >= m.p) u++; } return u / ms.length; };
+      if (over() <= 0.2) return;
+      let lo = Infinity; for (const e of ks) for (const p of ps(e)) if (p !== null && p !== undefined && p < lo) lo = p;
+      if (lo - 12 >= 43) { for (const e of ks) { if (e.chord) e.chord = e.chord.map(p => p - 12); else if (e.p !== null && e.p !== undefined) e.p -= 12; } nSec++; }
+      for (const e of ks) {
+        let mp = Infinity; for (const m of ms) if (m.t < e.t + e.d && m.t + m.d > e.t && m.p < mp) mp = m.p;
+        if (mp === Infinity) continue;
+        if (e.chord) { if (e.chord.some(p => p >= mp && p - 12 >= 36)) { e.chord = e.chord.map(p => (p >= mp && p - 12 >= 36 ? p - 12 : p)); nNote++; } }
+        else if (e.p !== null && e.p !== undefined && e.p >= mp && e.p - 12 >= 36) { e.p -= 12; nNote++; }
+      }
+    });
+    return { secs: nSec, notes: nNote };
   }
   function generate(opts) {
     if (!RAW()) throw new Error('POP_STATS가 없습니다');
@@ -1605,7 +1706,9 @@ const SongSketch = (() => {
     song.tracks = arrange(sec => mulberry32(secSeeds[sec.L].h ^ seed ^ Math.imul(form.secs.indexOf(sec) + 1, 0x9e3779b1) ^ 0xc2b2ae35), song, G);
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
+    if (strict) song.ending = resolveEnding(mulberry32(ms ^ 0x6a09e667), song, melody, G, keptAt);
     song.tracks.melody = melody;
+    song.clear = clearMelody(song, melody);
     song.tracks.counter = G.counter ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
     song.counterInst = G.counter || null;
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;

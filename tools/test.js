@@ -5,6 +5,7 @@ const root=require('path').resolve(__dirname,'..');global.POP_STATS=JSON.parse(f
 if(fs.existsSync(root+'/tools/data/style_stats.json'))global.STYLE_STATS=JSON.parse(fs.readFileSync(root+'/tools/data/style_stats.json','utf8'));   // 저장소의 샘플 카테고리도 전수 검사
 const SS=require(root+'/engine/songsketch.js');
 let errs=0,n=0;const agg={},strictAgg=[];
+const v129={iv:0,step:0,rep:0,leap:0,pre:0,preTon:0,verse:0,verseTon:0,mel:0,under:0,longN:0,m7root:0};   // v1.29 기본 모드 검사(GRAMMAR §26)
 const REFS=Object.keys(SS.REFS);
 for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length of ['short','full'])for(let seed=1;seed<=20;seed++){
   let s;try{s=SS.generate({genre,length,seed,ref})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
@@ -21,13 +22,26 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
   if(s.melodyMode==='chord'){ // 코드 구성음 모드: 강박 코드톤 100%, 반음계 음 0, 코드 밖 음은 박자 사이 짧은 음만
     if(s.diag.chordtoneStrong<1)throw 'strong non-chord '+ref+genre+seed+' '+s.diag.chordtoneStrong;
     if(s.diag.chromatic>0)throw 'chromatic '+ref+genre+seed;
-    strictAgg.push(s.diag);}
+    strictAgg.push(s.diag);
+    // v1.29: 브리지·프리코러스 4마디 이상, 후렴 ≥ 첫 벌스, △7은 7음이 조 안인 자리에만(원곡 진행 제외), 음정·섹션 끝·멜로디 위 반주 집계
+    const TON=s.mode==='minor'?9:0,v1=s.secs.find(x=>x.role==='verse'),c1=s.secs.find(x=>x.role==='chorus'),seenL={};
+    for(const x of s.secs){if((x.role==='bridge'||x.role==='pre')&&x.n<4)throw 'short section '+ref+genre+seed+' '+x.role+x.n;
+      if(seenL[x.L]||!s.harmSource[x.L])continue;seenL[x.L]=1;const last=x.half[x.half.length-1];
+      if(s.harmSource[x.L]!=='copy')for(const c of x.half)if((c.q==='M7'||c.q==='M9')&&![0,2,4,5,7,9,11].includes((c.deg+11)%12))throw 'M7 on deg '+c.deg+' '+ref+genre+seed;
+      if(x.role==='pre'){v129.pre++;if(last.deg===TON)v129.preTon++}if(x.role==='verse'){v129.verse++;if(last.deg===TON)v129.verseTon++}}
+    if(v1&&c1&&length==='full'){let e=s.secs.indexOf(c1),tot=0;while(s.secs[e]&&s.secs[e].role==='chorus')tot+=s.secs[e++].n;if(tot<v1.n)throw 'chorus shorter than verse '+ref+genre+seed}
+    for(let i=1;i<m.length;i++){if(m[i].t-(m[i-1].t+m[i-1].d)>=8)continue;const d=Math.abs(m[i].p-m[i-1].p);v129.iv++;if(d===0)v129.rep++;else if(d<=2)v129.step++;else v129.leap++}
+    for(const nt of m){if(nt.d<4)continue;const ch=[...s.chords].reverse().find(c=>c.t<=nt.t),kr=s.keyRef+(ch.sec.shift||0);v129.longN++;if((ch.c.q==='M7'||ch.c.q==='M9')&&((nt.p-kr)%12+12)%12===ch.c.deg)v129.m7root++}
+    if(seed<=4){const K=s.tracks.keys;for(const nt of m){if(nt.d<2)continue;let top=-1;for(const e of K){if(e.t>nt.t)break;if(e.t+e.d>nt.t)for(const p of (e.chord||[e.p]))if(p!=null&&p>top)top=p}v129.mel++;if(top>=nt.p)v129.under++}}}
   const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats',harmony:'stats'}).diag);   // 실측 비교는 실측 멜로디 + 실측 코드 진행
   if(seed===1){const s2=SS.generate({genre,length,seed,ref});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
 console.log('songs',n,'errors',errs);
 {const m=a=>a.reduce((x,y)=>x+y,0)/a.length;const md=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a[a.length>>1]};
  console.log('코드 구성음 모드(기본)',strictAgg.length,'곡: 강박 코드톤',m(strictAgg.map(d=>d.chordtoneStrong)).toFixed(3),'· 모든 음 코드톤',m(strictAgg.map(d=>d.chordtoneAll)).toFixed(3),'· 반음계 음',m(strictAgg.map(d=>d.chromatic)).toFixed(4),'· 같은 음 반복',md(strictAgg.map(d=>d.repeatNote)).toFixed(3),'· 반음 진행',md(strictAgg.map(d=>d.semitone)).toFixed(3),'· 프레이즈 끝 I·V',m(strictAgg.map(d=>d.phraseEnd||0)).toFixed(2));
+ const p=(a,b)=>b?a/b:0,leap=p(v129.leap,v129.iv),step=p(v129.step,v129.iv),preT=p(v129.preTon,v129.pre),verT=p(v129.verseTon,v129.verse),und=p(v129.under,v129.mel),m7=p(v129.m7root,v129.longN);
+ console.log('기본 모드 v1.29: 순차',step.toFixed(3),'· 같은 음',p(v129.rep,v129.iv).toFixed(3),'· 도약(3반음+)',leap.toFixed(3),'(실측 순차 0.45~0.50 · 도약 0.26~0.33) · 프리코러스 끝 으뜸화음',preT.toFixed(2),'· 벌스 끝 으뜸화음',verT.toFixed(2),'(실측 0.17~0.25) · 반주가 멜로디 이상',und.toFixed(3),'· △7 위 근음(1박+)',m7.toFixed(4));
+ if(leap>0.38||step<0.40)throw 'default melody too leapy '+leap.toFixed(3);if(preT>0.15)throw 'pre-chorus ends on tonic '+preT.toFixed(2);if(verT>0.38)throw 'verse ends on tonic '+verT.toFixed(2);if(und>0.12)throw 'keys over melody '+und.toFixed(3);if(m7>0.015)throw 'root over M7 '+m7.toFixed(4);
  console.log('아래 표는 실측 분포 모드(melody·harmony:\'stats\') — 실측 비교용');}
 const med=a=>{a=a.filter(x=>x!==null&&x!==undefined&&!isNaN(x)).sort((x,y)=>x-y);return a.length?a[a.length>>1]:null};
 const f=(x,d=2)=>x===null?'—':x.toFixed(d);
