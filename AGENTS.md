@@ -12,12 +12,13 @@ engine/playback.js       Web Audio: 샘플 가상악기(+신스 대체) · 드�
 engine/pop_stats.js      생성 데이터(corpora.kr·jp·cn·pd 통계) — tools/analyze_pop.py 산출물, 손으로 고치지 말 것
 engine/style_stats.js    사용자 샘플 카테고리 통계(styles.<카테고리>) — tools/analyze_samples.py 산출물, 손으로 고치지 말 것
 samples/                 사용자 샘플 음악(카테고리별 폴더) — 커밋하지 않는다(.gitignore)
-tools/                   analyze_pop.py · analyze_samples.py · build_piano.py · build_orchestra.py · build.py · test.js · test_ui.js · trim_soundfont.mjs
+tools/                   analyze_pop.py · analyze_samples.py · build_piano.py · build_orchestra.py · build_gugak.py · build.py · test.js · test_ui.js · trim_soundfont.mjs
 vendor/spessasynth/      SpessaSynth 번들(spessasynth_lib + core, Apache-2.0) + 워클릿 — 사운드폰트 재생기
 vendor/score/            PDF 악보 모듈(OpenSheetMusicDisplay BSD-3-Clause + jsPDF MIT) — tools/score/build_score.sh 산출물, PDF 악보 받기 때만 불러옴
 vendor/export/           내보내기 모듈(spessasynth_core 오프라인 렌더 + lamejs MP3, LGPL-3.0) — tools/export/build_export.sh 산출물, MP3 받기 때만 불러옴
 sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) · piano.sf3 + piano/*.mp3 (Salamander Grand Piano, tools/build_piano.py 산출물) + 라이선스
                          · orchestra.sf3 (VSCO 2 CE + VCSL, CC0 — 현악·금관·팀파니·하프·오케스트라 킷, tools/build_orchestra.py 산출물, 쓰는 곡에서만 받음)
+                         · gugak.sf3 (국립국악원 단음 음원, 공공누리 1유형 — 가야금·태평소·대피리·아쟁·생황·양금·국악 킷 49번, tools/build_gugak.py 산출물, 쓰는 곡에서만 받음)
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
                          배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3 + vendor/export/ + vendor/score/ + vendor/spessasynth/(내 사운드폰트 재생용)(.sf2·.sf3는 아티팩트가 서빙하지 않아 샘플·신스로 재생·MP3 렌더)
 ```

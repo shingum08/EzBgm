@@ -76,6 +76,15 @@ console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2])
  for(const [t,id] of [['피아노 반주에 바이올린 멜로디','violin'],['뉴에이지 피아노',undefined],['기타 등등 신나는 댄스',undefined],['통기타 감성 발라드','guitar'],['칩튠 게임 bgm','square']])if(SS.parsePrompt(t).lead!==id)throw 'lead parse '+t;
  for(const [t,g,dr] of [['몽환적인 미디움 락','rock',true],['몽환적인 앰비언트','ambient',true],['몽환적인 분위기','ambient',true],['기록하고 싶은 발라드','ballad',false],['하드록 밴드','rock',false],['연락이 끊긴 밤의 팝','pop',false],['몽환적인 시티팝','citypop',true]]){const o=SS.parsePrompt(t);if(o.genre!==g||!!o.dreamy!==dr)throw 'genre parse '+t+' '+JSON.stringify(o)}
  console.log('멜로디 악기 검사 통과')}
+// v1.34 사극: 선율은 5음 음계만, 국악 킷·국악기 프로그램이 MIDI에 들어가고, 별달거리 벌스는 사물이 받는 마디에 선율이 없다. 옛 카테고리에는 5음 음계가 새지 않는다
+{let bad=0,n=0;for(const genre of Object.keys(SS.GENRES).filter(g=>SS.GENRES[g].group==='saguk'))for(let seed=1;seed<=60;seed++){const s=SS.generate({genre,seed,ev:2,ref:'mit'});n++;
+  for(const m of s.tracks.melody){const x=(((m.p-s.keyRef-(s.secs[m.sec].shift||0))%12)+12)%12;if(![0,2,4,7,9].includes(x))bad++}
+  if(SS.programsOf(s).drumKit!==49)bad++;if(s.jang==='byeol')for(const x of s.secs)if(x.role==='verse'&&s.tracks.melody.slice(0,-1).some(m=>m.sec===s.secs.indexOf(x)&&m.t>=x.b0*16&&((m.t/16|0)-x.b0)%4>1))bad++;
+  if(s.trip&&s.tracks.melody.some(m=>m.t%2))bad++;SS.toMidi(s)}
+ SS.generate({genre:'sagukwar',seed:1});const p=SS.generate({genre:'pop',seed:1,ref:'kr'});if(!p.tracks.melody.some(m=>[5,11].includes((((m.p-p.keyRef-(p.secs[m.sec].shift||0))%12)+12)%12)))bad++;
+ for(const [t,g] of [['사극 전투','sagukwar'],['조용한 사극','saguklyric'],['국악 승리','sagukwin'],['비장한 사극','sagukepic'],['사물놀이','samul']])if(SS.parsePrompt(t).genre!==g)bad++;
+ const o=SS.parsePrompt('가야금과 태평소 듀엣');if(o.lead!=='gayageum'||o.duetWith!=='taepyeongso')bad++;
+ if(bad)throw 'saguk '+bad;console.log('사극 카테고리 검사 통과',n,'곡')}
 // 카테고리 예시 문장(칩)이 그 카테고리로 읽히는지
 {const bad=Object.entries(SS.GENRES).filter(([id,g])=>SS.parsePrompt(g.ex).genre!==id).map(([id])=>id);if(bad.length)throw 'category example parse '+bad;console.log('카테고리 예시 문장 '+Object.keys(SS.GENRES).length+'개 인식 통과')}
 // 샘플 카테고리: 같은 스키마 통계를 STYLE_STATS로 넣으면 ① 기존 카테고리에 섞이고 ② 새 카테고리(base 편곡 빌림)가 생긴다 — 실제 통계 대신 중국 통계로 흉내

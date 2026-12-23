@@ -121,7 +121,7 @@ def g(op, val): return struct.pack('<Hh', GEN[op], int(val))
 def grange(op, lo, hi): return struct.pack('<HBB', GEN[op], lo, hi)
 def tc(sec): return round(1200 * math.log2(max(0.001, sec)))
 
-def write_sf3(path, samples, instruments, presets):
+def write_sf3(path, samples, instruments, presets, meta=('SongSketch Orchestra', 'Versilian Studios (samples); SongSketch (mapping)', 'VSCO 2 Community Edition and VCSL by Versilian Studios LLC, CC0 1.0', 'Mono, Ogg Vorbis, crossfade loops. Built by tools/build_orchestra.py')):
     """samples: [(name, ogg, root, loopStart, loopEnd)] · instruments: [(name, release, [zone dict])] · presets: [(bank, prog, name, inst index)]"""
     smpl = b''; shdr = b''
     for nm, data, root, ls, le in samples:
@@ -147,10 +147,10 @@ def write_sf3(path, samples, instruments, presets):
         pbag += struct.pack('<HH', len(pgen) // 4, 0); pgen += g('instrument', ii)
     phdr += name20('EOP') + struct.pack('<HHHIII', 0, 0, len(pbag) // 4, 0, 0, 0)
     pbag += struct.pack('<HH', len(pgen) // 4, 0); pgen += b'\0' * 4; pmod = b'\0' * 10
-    info = lst('INFO', ck('ifil', struct.pack('<HH', 3, 1)), ck('isng', zstr('EMU8000')), ck('INAM', zstr('SongSketch Orchestra')),
-               ck('IENG', zstr('Versilian Studios (samples); SongSketch (mapping)')),
-               ck('ICOP', zstr('VSCO 2 Community Edition and VCSL by Versilian Studios LLC, CC0 1.0')),
-               ck('ICMT', zstr('Mono, Ogg Vorbis, crossfade loops. Built by tools/build_orchestra.py')))
+    info = lst('INFO', ck('ifil', struct.pack('<HH', 3, 1)), ck('isng', zstr('EMU8000')), ck('INAM', zstr(meta[0])),
+               ck('IENG', zstr(meta[1])),
+               ck('ICOP', zstr(meta[2])),
+               ck('ICMT', zstr(meta[3])))
     sdta = lst('sdta', ck('smpl', smpl))
     pdta = lst('pdta', ck('phdr', phdr), ck('pbag', pbag), ck('pmod', pmod), ck('pgen', pgen), ck('inst', inst), ck('ibag', ibag), ck('imod', imod), ck('igen', igen), ck('shdr', shdr))
     body = b'sfbk' + info + sdta + pdta

@@ -48,7 +48,8 @@ const Playback = (() => {
   };
   /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
   const LEAD_SND = { egtr: ['odgtr', 'saw'], violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
-    celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'] };
+    celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'],
+    gayageum: ['nylon', 'pluck'], taepyeongso: ['alto', 'square'], ajaeng: ['cello', 'strings'], saenghwang: ['clarinet', 'square'], yanggeum: ['harp', 'pluck'], piri: ['clarinet', 'square'] };
   const sndFor = s => { const b = sndBase(s), I = typeof SongSketch !== 'undefined' ? SongSketch.INST : null; return s.counterKey && I && I[s.counterKey] ? Object.assign({}, b, { counter: [I[s.counterKey][1], I[s.counterKey][2]] }) : b; };
   const lvl = k => k === 'counter' && song && song.counterFront ? 0.5 : LEVEL[k];   /* v1.33: 간주 솔로·듀엣은 멜로디만큼 */
   const sndBase = s => {
@@ -89,7 +90,7 @@ const Playback = (() => {
 
   /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
      곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
-  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8', piano: './sounds/piano.sf3?v=1.9', orch: './sounds/orchestra.sf3?v=1.18',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8', piano: './sounds/piano.sf3?v=1.9', orch: './sounds/orchestra.sf3?v=1.18', gugak: './sounds/gugak.sf3?v=1.34',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
   const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
   function loadSF() {
     if (SF.ready) return SF.ready;
@@ -118,15 +119,22 @@ const Playback = (() => {
   }
   /* 오케스트라 음원(v1.18, VSCO 2 CE·VCSL CC0, 4MB): 현악·금관·팀파니·하프를 쓰는 곡에서만 처음 한 번 받아 GeneralUser GS보다 먼저 */
   const ORCH = new Set([40, 41, 42, 43, 44, 46, 47, 48, 49, 56, 57, 58, 60, 61]);
+  /* 국악 음원(v1.34, 국립국악원 단음 음원 — 공공누리 1유형): 국악기·장단을 쓰는 곡에서만 */
+  const GUGAK = new Set([15, 20, 68, 107, 110, 111]);
+  const needsGugak = s => { if (typeof SongSketch === 'undefined' || !SongSketch.programsOf || !s) return false; const P = SongSketch.programsOf(s); return P.drumKit === 49 || P.programs.some(p => GUGAK.has(p)); };
   const needsOrch = s => { if (typeof SongSketch === 'undefined' || !SongSketch.programsOf || !s) return false; const P = SongSketch.programsOf(s); return P.drumKit === 48 || P.programs.some(p => ORCH.has(p)); };
   const getBuf = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
+  const bankOrder = () => { SF.synth.soundBankManager.priorityOrder = [].concat(SF.hasGugak ? ['gugak'] : [], SF.hasOrch ? ['orch'] : [], SF.hasPiano ? ['piano'] : [], ['main']); };
+  function ensureGugak() {
+    if (!SF.gugakReady) SF.gugakReady = (async () => { await SF.synth.soundBankManager.addSoundBank(await getBuf(SF.gugak), 'gugak'); SF.hasGugak = true; bankOrder(); })().catch(e => { SF.gugakReady = null; throw e; });
+    return SF.gugakReady;
+  }
   async function ensureOrch() {
     if (SF.orchReady) return SF.orchReady;
     SF.orchReady = (async () => {
       const buf = await getBuf(SF.orch);
       await SF.synth.soundBankManager.addSoundBank(buf, 'orch');
-      SF.synth.soundBankManager.priorityOrder = ['orch'].concat(SF.hasPiano ? ['piano'] : [], ['main']);   /* 내 사운드폰트를 쓰는 동안은 받지 않는다(playSF) */
-      SF.hasOrch = true;
+      SF.hasOrch = true; bankOrder();   /* 내 사운드폰트를 쓰는 동안은 받지 않는다(playSF) */
     })().catch(e => { SF.orchReady = null; throw e; });
     return SF.orchReady;
   }
@@ -136,6 +144,7 @@ const Playback = (() => {
     if (!midi) throw new Error('no midi');
     await withTimeout(loadSF(), opt.sfWaitMs || 30000);
     if (needsOrch(song) && !SF.user) { try { await withTimeout(ensureOrch(), 20000); } catch (_) { /* 못 받으면 GeneralUser GS 악기로 */ } }
+    if (needsGugak(song) && !SF.user) { try { await withTimeout(ensureGugak(), 20000); } catch (_) { /* 못 받으면 비슷한 악기로 */ } }
     const seq = SF.seq;
     await new Promise(res => { seq.eventHandler.addEvent('songChange', 'songsketch-load', () => { seq.eventHandler.removeEvent('songChange', 'songsketch-load'); res(); }); seq.loadNewSongList([{ binary: midi.buffer.slice(midi.byteOffset, midi.byteOffset + midi.byteLength), fileName: 'songsketch.mid' }]); setTimeout(res, 3000); });
     sfMutes();
@@ -226,7 +235,7 @@ const Playback = (() => {
     events = [];
     for (const k of ['melody', 'counter', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
       if (k === 'drums') { events.push({ k, t: e.t, n: e.n, v: e.v }); continue; }
-      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t + (song.swing && e.t % 4 === 2 ? song.swing * 0.67 : 0), d: e.d, p, v: e.v, strings: e.inst === 'strings' && !song.inst });
+      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t + (song.swing && e.t % 4 === 2 ? song.swing * (song.trip ? 2 / 3 : 0.67) : 0), d: e.d, p, v: e.v, strings: e.inst === 'strings' && !song.inst });
     }
     events.sort((a, b) => a.t - b.t);
   }
@@ -281,7 +290,7 @@ const Playback = (() => {
   /* ═══ MP3 내보내기 (v1.16) ═══
      사운드폰트를 받을 수 있으면(GitHub 데모) 모듈 워커에서 spessasynth_core로 실시간보다 빠르게 렌더 → 재생과 같은 마스터 체인 → MP3(lamejs, 192kbps).
      못 받으면(대화창 등) 재생과 같은 샘플·신스 그래프를 OfflineAudioContext에 한꺼번에 예약해 렌더. 꺼 둔 트랙은 빼고 내보낸다. */
-  const EXPORT_MOD = './vendor/export/songsketch_export.js', SR = 44100;
+  const EXPORT_MOD = './vendor/export/songsketch_export.js?v=1.34', SR = 44100;
   const withoutMuted = s => Object.assign({}, s, { tracks: Object.fromEntries(Object.entries(s.tracks).map(([k, v]) => [k, muted[k] ? [] : v])) });
   function viaWorker(msg, transfer, onProg) {
     return new Promise((res, rej) => {
@@ -355,10 +364,10 @@ const Playback = (() => {
       try {
         const get = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
         /* 내 사운드폰트(v1.26): 그 음원 하나로 렌더(내장 피아노·오케스트라를 얹지 않는다) */
-        const [bank, piano, orch] = SF.user ? [SF.user.buf.slice(0), null, null] : await Promise.all([get(SF.bank), get(SF.piano).catch(() => null), needsOrch(sm) ? get(SF.orch).catch(() => null) : null]);
+        const [bank, piano, orch, gugak] = SF.user ? [SF.user.buf.slice(0), null, null, null] : await Promise.all([get(SF.bank), get(SF.piano).catch(() => null), needsOrch(sm) ? get(SF.orch).catch(() => null) : null, needsGugak(sm) ? get(SF.gugak).catch(() => null) : null]);
         const mid = SongSketch.toMidi(sm), midi = mid.buffer.slice(mid.byteOffset, mid.byteOffset + mid.byteLength);
-        const r = await exportCall((mod, p) => mod.renderSF({ bank, piano, orch, midi, sampleRate: SR, onProgress: p }).then(([L, R]) => ({ L, R })),
-          { type: 'render', bank, piano, orch, midi, sampleRate: SR }, [], v => prog('render', v));
+        const r = await exportCall((mod, p) => mod.renderSF({ bank, piano, orch, gugak, midi, sampleRate: SR, onProgress: p }).then(([L, R]) => ({ L, R })),
+          { type: 'render', bank, piano, orch, gugak, midi, sampleRate: SR }, [], v => prog('render', v));
         prog('render', 1);
         buf = await masterOffline(r.L, r.R);
       } catch (_) { buf = null; }
@@ -392,7 +401,7 @@ const Playback = (() => {
   function resetSF() {
     if (SF.playing) stop();
     if (SF.synth) { try { SF.seq.pause(); SF.synth.stopAll(); SF.synth.disconnect(); SF.synth.destroy(); } catch (_) {} }
-    SF.ready = null; SF.synth = null; SF.seq = null; SF.orchReady = null; SF.hasOrch = false;
+    SF.ready = null; SF.synth = null; SF.seq = null; SF.orchReady = null; SF.hasOrch = false; SF.gugakReady = null; SF.hasGugak = false;
   }
   function setUserBank(buf, name) { resetSF(); SF.user = buf ? { buf, name: name || '내 사운드폰트', size: buf.byteLength } : null; }
 

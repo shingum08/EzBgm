@@ -75,3 +75,9 @@ v0.27.1까지 쓰던 Weimar Jazz Database(ODbL 1.0) 파생 통계는 v1.0에서 
 - **basic-pitch** (Spotify, Apache-2.0) — 오디오 → 음표. ONNX 모델로 돌린다(`pip install basic-pitch --no-deps` + onnxruntime). 저장소에는 넣지 않는다.
 - **librosa** (ISC) — 박 추적·크로마. **pretty_midi** (MIT) · **music21** (BSD) — MIDI·악보 읽기.
 - 사용자 샘플 음악 파일은 저장소에 넣지 않는다(`samples/`는 .gitignore). `engine/style_stats.js`에는 분포·수치와, 서로 다른 2곡 이상에서 나온 진행·리듬 항목만 담는다.
+
+## 국악기 (sounds/gugak.sf3)
+
+- 국립국악원 「국악기 디지털 음원」 단음: https://www.gugak.go.kr/digitaleum/front/monotone/list.do — 산조가야금·태평소·대피리·산조아쟁·생황·양금·장구·꽹과리·징·용고·좌고·진고
+  - 라이선스: 공공누리 제1유형(출처표시) — 상업 이용·변경 가능, 출처 표기 필요. 앱 바닥글과 이 문서에 표기(`sounds/LICENSE-Gugak.txt`).
+  - 가공: 음 단위로 자르고 모노·음량 맞춤·조율 보정·반복 구간을 만들어 Ogg Vorbis 사운드폰트로 묶음(`tools/build_gugak.py`). 원본 WAV는 저장소에 넣지 않는다.

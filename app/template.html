@@ -13,7 +13,7 @@
    COLOUR: 바탕 하늘 파스텔, 기기 #f4f7fb, 화면 #11141c. 버튼 색 — 만들기·후렴 코랄 #ff6b5e, 재생·지금 마디 민트 #59f2c2, 영상 노랑 #ffd34d, 무드 라벤더 #a9bdff, 브리지·포인트 파랑 #3b6fe0.
    TYPE: Space Grotesk(숫자·코드) + Noto Sans KR + Share Tech Mono(화면 글자). */
 :root{color-scheme:light;--page:#d7ecfb;--page2:#eaf5fd;--bg:#f4f7fb;--ink:#1b2333;--mute:#5a6478;--line:#dbe2ec;--panel:#e6ebf2;--raise:#fbfcfd;--shade:#c4cbd8;
---mint:#59f2c2;--mintDk:#22b487;--mintInk:#0f7a5a;--onMint:#05301f;--coral:#ff6b5e;--coralDk:#cc4438;--onCoral:#2a0905;--sun:#ffd34d;--sunDk:#cfa11c;--onSun:#2e2400;--lav:#a9bdff;--lavDk:#7189dc;--onLav:#0d1a4a;--blue:#3b6fe0;--blueDk:#2a52b8;--scr:#11141c;--scr2:#1f2430;--scrInk:#e6e9f0;
+--mint:#59f2c2;--mintDk:#22b487;--mintInk:#0f7a5a;--onMint:#05301f;--coral:#ff6b5e;--coralDk:#cc4438;--onCoral:#2a0905;--sun:#ffd34d;--sunDk:#cfa11c;--onSun:#2e2400;--lav:#a9bdff;--lavDk:#7189dc;--onLav:#0d1a4a;--scrInkW:#fff;--blue:#3b6fe0;--blueDk:#2a52b8;--scr:#11141c;--scr2:#1f2430;--scrInk:#e6e9f0;
 --r-intro:#e2e7ef;--r-verse:#cdd5e3;--r-pre:#b7c3d8;--r-chorus:#ff8f84;--r-post:#ffc2bb;--r-bridge:#a9bdff;--r-inst:#dfe4ec;--r-outro:#e2e7ef}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
@@ -354,7 +354,7 @@ label.btn{display:inline-flex;align-items:center;justify-content:center}
   <p id="nameEx"></p>
   <div class="row"><button class="btn primary" value="ok" id="nameOk">받기</button><button class="btn" type="button" id="nameNo">취소</button></div></form></dialog>
 <button id="floatPlay" hidden aria-label="재생">▶</button>
-<footer class="foot"><div class="wrap"><b>곡 스케치 v1.33.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
+<footer class="foot"><div class="wrap"><b>곡 스케치 v1.34.0</b> · 데이터(통계만 수록): 한국·일본 코드표 <a href="https://huggingface.co/datasets/ailsntua/Chordonomicon">Chordonomicon</a> (Kantarelis 외, CC BY-NC 4.0) · 일본 <a href="https://github.com/rwc-music/rwc-annotations">RWC 팝 DB</a>와 AIST 주석 (AIST, CC BY-NC 4.0) · 중국 <a href="https://github.com/music-x-lab/POP909-Dataset">POP909</a> (Music X Lab, MIT)과 <a href="https://github.com/Dsqvival/hierarchical-structure-analysis">구조 라벨</a> (Dai 외, MIT). 퍼블릭 도메인 <a href="https://github.com/00sapo/OpenEWLD">OpenEWLD</a> 리드시트(저작자 모두 1962년 이전 사망 또는 전래곡). 한국·일본 통계는 비상업 라이선스라 상업용으로 쓸 때는 참고 자료를 ‘상업용’으로 두세요. 악기 소리: 피아노 <a href="https://github.com/sfzinstruments/SalamanderGrandPiano">Salamander Grand Piano V3</a> (Alexander Holm, CC BY 3.0, 음 30개·세기 4단계로 추려 압축), 그 밖의 악기 <a href="https://schristiancollins.com/generaluser.php">GeneralUser GS</a> (S. Christian Collins, 사용 프리셋만 추린 사본) + <a href="https://github.com/spessasus/spessasynth_lib">SpessaSynth</a> (Apache-2.0), <a href="https://github.com/gleitz/midi-js-soundfonts">midi-js-soundfonts</a> (FluidR3_GM CC BY 3.0 · MusyngKite CC BY-SA 3.0), 받을 수 없으면 내장 신스. 오케스트라(현악·금관·팀파니·하프·큰북·심벌즈): <a href="https://versilian-studios.com/vsco-community/">VSCO 2 Community Edition</a>·<a href="https://versilian-studios.com/vcsl/">VCSL</a>(Versilian Studios, CC0). 국악기: <a href="https://www.gugak.go.kr/digitaleum/front/monotone/list.do">국립국악원 국악기 디지털 음원</a>(국립국악원, 공공누리 제1유형 출처표시, 사운드폰트로 가공). MP3 내보내기: <a href="https://github.com/breezystack/lamejs">lamejs</a> (LAME의 JavaScript 이식, LGPL-3.0 — vendor/export에 라이선스와 함께 수정 없이 번들).</div></footer>
 <script id="engine">/*__ENGINE__*/</script>
 <script>
 {
@@ -363,7 +363,7 @@ const ss=SongSketch,G=ss.GENRES;
 /* 카테고리 고르기: 묶음별 칩(누르면 그 카테고리 예시 문장으로 바로 만든다) + 장르 선택의 묶음 */
 const ex=$('#examples'),padsEl=$('#pads');
 /* v1.24: 묶음은 색 패드, 누른 묶음의 카테고리 칩만 펼친다(칩은 모두 문서에 남아 있음) */
-const PAD_C={pop:['--coral','--coralDk','--onCoral'],game:['--mint','--mintDk','--onMint'],media:['--sun','--sunDk','--onSun'],mood:['--lav','--lavDk','--onLav']};
+const PAD_C={pop:['--coral','--coralDk','--onCoral'],game:['--mint','--mintDk','--onMint'],media:['--sun','--sunDk','--onSun'],mood:['--lav','--lavDk','--onLav'],saguk:['--blue','--blueDk','--scrInkW']};
 const padBtn={},grpRow={};let curGrp=null;
 function showGrp(gid){curGrp=gid;for(const k in padBtn){const on=k===gid;padBtn[k].setAttribute('aria-pressed',String(on));const c=PAD_C[k]||PAD_C.pop;padBtn[k].style.boxShadow=on?'0 1px 0 var('+c[1]+'),0 0 0 3px #fff,0 0 0 5px var('+c[1]+')':'0 6px 0 var('+c[1]+')';grpRow[k].hidden=!on}}
 for(const[gid,gname]of Object.entries(ss.GROUPS)){const row=document.createElement('div');row.className='exgrp';row.dataset.g=gid;
@@ -423,7 +423,7 @@ function draw(){
     for(const m of mel){const s=song.secs[m.sec];c.fillStyle=s&&s.role==='chorus'?mintInk:ink;c.globalAlpha=muted.melody?.25:1;c.fillRect(X(m.t),MY+(hi-m.p)*ph,Math.max(2,X(m.d)-1),Math.max(2,ph-1))}c.globalAlpha=1}
   const bs=song.tracks.bass;if(bs.length){const lo=Math.min(...bs.map(m=>m.p)),hi=Math.max(...bs.map(m=>m.p))+1,ph=BH/(hi-lo+1);c.fillStyle=mute;c.globalAlpha=muted.bass?.25:.8;for(const m of bs)c.fillRect(X(m.t),BY+(hi-m.p)*ph,Math.max(1.5,X(m.d)-1),Math.max(2,ph));c.globalAlpha=1}
   const ROW={kick:0,snare:1,clap:1,rim:1,hat:2,ohat:2,crash:2};c.fillStyle=mute;c.globalAlpha=muted.drums?.2:.75;
-  for(const d of song.tracks.drums)c.fillRect(X(d.t),DY+ROW[d.n]*7,Math.max(1.5,bw/16*.7),5);c.globalAlpha=1;
+  for(const d of song.tracks.drums)c.fillRect(X(d.t),DY+(ROW[d.n]??0)*7,Math.max(1.5,bw/16*.7),5);c.globalAlpha=1;
   c.font='500 11px Inter,"Noto Sans KR",sans-serif';c.fillStyle=mute;c.fillText('코드',4,Y0-6+CH/2+6);
   const t16=song?pos()/spb():0;if(t16>0){c.fillStyle=ink;c.fillRect(X(t16),0,2,H)}
   $('#sTime').textContent=fmt(pos())+' / '+fmt(song.bars*16*spb());
