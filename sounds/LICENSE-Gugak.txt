@@ -1,0 +1,8 @@
+gugak.sf3 — 국악기 단음 음원
+
+본 저작물은 국립국악원에서 공공누리 제1유형(출처표시)으로 개방한 「국악기 디지털 음원」(단음)을 이용하였으며,
+해당 저작물은 국립국악원(https://www.gugak.go.kr)에서 무료로 내려받을 수 있습니다.
+Source: National Gugak Center of Korea, Gugak instrument digital sounds, KOGL Type 1 (attribution).
+https://www.kogl.or.kr/info/licenseType1.do
+
+가공: 음 단위 자르기, 모노 변환, 음량·조율 보정, 반복 구간, Ogg Vorbis 압축, 사운드폰트 배치(곡 스케치).
