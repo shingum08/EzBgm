@@ -223,6 +223,16 @@ const SongSketch = (() => {
     if (has('풀버전', '완곡', 'full', '전체')) o.length = 'full';
     if (has('전조', 'key change', '키 체인지', '키체인지')) o.keyChange = true;
     { const ld = findLead(t); if (ld) o.lead = ld; }
+    /* 듀엣(v1.33): "플룻 듀엣"은 같은 악기 둘, "플룻과 바이올린 듀엣"은 앞이 메인·뒤가 서브 */
+    const dm = t.match(/([^,.\n]{0,24})(듀엣|듀오|이중주|2중주|duet)/);
+    if (dm && !/(듀엣|듀오|이중주|2중주)\s*(없|빼|말고)/.test(t)) {
+      o.duet = true;
+      const seg = dm[1].replace(/^.*반주(에|와|로|는|,)?/, '');
+      const hit = Object.entries(LEADS).map(([id, L]) => [id, Math.min(...L.alias.map(a => { const i = a instanceof RegExp ? seg.search(a) : seg.indexOf(a); return i < 0 ? 99 : i; }))]).filter(x => x[1] < 99).sort((a, b) => a[1] - b[1]);
+      const two = hit.length > 1 && /(와|과|랑|하고|,|&|\+)/.test(seg);
+      if (hit.length) o.lead = hit[two ? 0 : hit.length - 1][0];
+      if (two) o.duetWith = hit[1][0];
+    }
     if (has('인트로 드럼', '인트로부터 드럼', '인트로에도 드럼', '드럼 인트로', '처음부터 드럼')) o.introDrums = true;
     if (has('인트로 드럼 없', '드럼 없이 시작')) o.introDrums = false;
     /* 인트로: 기본 없음. "인트로 넣어·인트로 있게·인트로부터" 등이면 넣는다 */
@@ -1578,6 +1588,91 @@ const SongSketch = (() => {
      테크 58%·칩튠 48%·브이로그 48%·발라드 36%·댄스 34%였다(댄스·칩튠은 음색도 같다).
      섹션에서 멜로디 음의 20% 넘게 덮이면 그 섹션 건반을 한 옥타브 내리고(최저음이 G2 아래로 가면 내리지 않음),
      그래도 멜로디 음 이상인 건반 음은 그 음만 한 옥타브 내린다 */
+  /* 간주 멜로디와 듀엣(v1.33, 규칙 — GRAMMAR §28). opts.ev ≥ 2에서만 */
+  const INST_OF = k => ({ guitar: 'nylon', egtr: 'odgtr', pluck: 'harp', pad: 'warmpad' }[k] || k);
+  const SOLO_BY = { piano: ['violin', 'flute'], epiano: ['flute', 'sax'], flute: ['clarinet', 'violin', 'nylon'], celesta: ['flute', 'vibes'], vibes: ['flute', 'sax'], bell: ['flute', 'vibes'], glock: ['clarinet', 'vibes'],
+    nylon: ['flute', 'violin'], steel: ['flute', 'violin'], sax: ['vibes', 'cleangtr'], violin: ['flute', 'cello'], odgtr: ['epiano', 'cleangtr'], square: ['saw'], saw: ['square'], harp: ['flute', 'epiano'], horn: ['violin', 'trumpet'],
+    whistle: ['nylon', 'clarinet'], clarinet: ['bassoon', 'vibes'], trumpet: ['horn', 'violin'], brass: ['violin', 'horn'], choir: ['violin', 'flute'], strings: ['horn', 'flute'] };
+  const RANGE = { flute: [60, 96], violin: [55, 96], clarinet: [52, 88], sax: [52, 82], nylon: [45, 79], steel: [45, 79], vibes: [53, 89], glock: [79, 104], celesta: [65, 100], epiano: [45, 88], piano: [40, 96], cello: [40, 72], bassoon: [36, 66],
+    trumpet: [55, 80], horn: [44, 74], cleangtr: [45, 82], odgtr: [45, 84], square: [48, 92], saw: [48, 92] };
+  const leadKeyOf = song => INST_OF(song.leadOverrideKey || (song.inst && song.inst.melody) || song.lead);
+  /* 간주: 전에는 절반이 반주만 남아 '고장난' 것처럼 들렸다. 다른 악기가 후렴 훅을 그 자리 코드에 맞춰 연주하거나(55%) 새 선율을 연주한다.
+     12마디 이상이면 뒤 절반은 메인 악기가 이어받고, 듀엣 곡은 처음부터 메인이 연주한다(서브가 화음) */
+  function makeInterlude(song, form, composed, melody, chordsAt, M, G, regs, keyRef, opts) {
+    const lead = INST_OF(opts.lead && LEADS[opts.lead] ? opts.lead : (song.inst && song.inst.melody) || G.lead), rk = mulberry32(song.seed ^ 0x1f83d9ab);
+    const own = G.counter ? INST_OF((song.inst && song.inst.counter) || G.counter) : null, cand = SOLO_BY[lead] || ['flute', 'violin'];
+    song.duet = !!opts.duet;
+    song.counterKey = opts.duet ? INST_OF(opts.duetWith && LEADS[opts.duetWith] ? opts.duetWith : lead) : own && own !== lead && RANGE[own] ? own : cand[Math.floor(rk() * cand.length)];
+    if (!INST[song.counterKey]) song.counterKey = 'flute';
+    const solo = [], hook = composed[(form.secs.find(s => s.role === 'chorus') || {}).L];
+    form.secs.forEach((s, si) => {
+      const t0 = s.b0 * 16, t1 = t0 + s.n * 16;
+      if (s.role !== 'inst' || s.n < 2 || melody.some(m => m.sec === si)) return;
+      const pk = melody.filter(m => m.t >= t0 && m.t < t1).reduce((a, m) => Math.min(a, m.t), t1);   /* 다음 섹션의 픽업이 시작되면 자리를 비켜 준다 */
+      const r = mulberry32(song.secSeeds[s.L].m ^ Math.imul(si + 1, 0x5be0cd19)), as = Object.assign({}, s, { role: 'verse' });
+      const rg = hook ? hook.rg : regs, base = hook && r() < 0.55 && s.n <= 16 ? hook.notes.filter(x => x.t >= 0) : null;
+      let ns = [];
+      if (base && base.length) { const L = Math.max(...base.map(x => x.bar)) + 1; for (let b = 0; b < s.n; b += L) for (const x of base) if (x.t + b * 16 < s.n * 16) ns.push(Object.assign({}, x, { t: x.t + b * 16, bar: x.bar + b })); }
+      if (ns.length < s.n) ns = composeSection(r, as, chordsAt(s), M, G, rg, null, keyRef).filter(x => x.t >= 0);
+      ns = ns.map(x => ({ t: t0 + x.t, d: Math.min(x.d, s.n * 16 - x.t), p: x.p + (s.shift || 0), v: 0.62 + 0.2 * s.energy, sec: si, bar: x.bar })).filter(x => x.d > 0).sort((a, b) => a.t - b.t);
+      for (let i = 0; i < ns.length - 1; i++) if (ns[i].t + ns[i].d > ns[i + 1].t) ns[i].d = Math.max(1, ns[i + 1].t - ns[i].t);
+      ns = ns.filter(x => x.t < pk); for (const x of ns) x.d = Math.min(x.d, pk - x.t);
+      fitMelodyToChords(song, ns);
+      const back = song.duet ? 0 : s.n >= 12 ? s.n >> 1 : s.n;
+      for (const x of ns) (x.t < t0 + back * 16 ? solo : melody).push(x);
+    });
+    melody.sort((a, b) => a.t - b.t);
+    for (let i = 0; i < melody.length - 1; i++) if (melody[i].t + melody[i].d > melody[i + 1].t) melody[i].d = Math.max(1, melody[i + 1].t - melody[i].t);
+    /* 악기 음역에 들게 옥타브 이동 */
+    if (solo.length && RANGE[song.counterKey]) { const [lo, hi] = RANGE[song.counterKey]; let bs = Infinity, bo = 0; for (const o of [0, -12, 12, -24, 24]) { const c = solo.filter(x => x.p + o < lo || x.p + o > hi).length + Math.abs(o) / 100; if (c < bs) { bs = c; bo = o; } } for (const x of solo) x.p += bo; }
+    return solo;
+  }
+  /* 서브 트랙(counter)을 멜로디만큼 키우고, 원래의 작은 대선율은 세기를 낮춰 전처럼 뒤에 둔다. 듀엣이면 대선율 대신 듀엣 화음 */
+  function mixCounter(song, melody, solo, G, opts) {
+    let C = song.tracks.counter;
+    if (song.duet) C = makeDuet(song, melody);
+    else for (const n of C) n.v *= 0.64;
+    song.solo = solo; song.tracks.counter = C.concat(solo).sort((a, b) => a.t - b.t);
+    song.counterFront = true;
+  }
+  /* 듀엣 화음(규칙): 가수 둘처럼 — 후렴·포스트·간주는 줄곧 같은 리듬으로, 벌스·프리·브리지는 4마디 혼자 → 4마디 함께.
+     코드음 위에서는 3도·6도 아래의 코드음, 짧은 경과음 위에서는 온음계 3도·6도 아래. 혼자 부르는 자리의 긴 쉼에는 서브가 짧게 대답한다.
+     음을 끄는 동안 코드가 바뀌어 부딪히면 그 자리에서 새 코드음으로 옮긴다 */
+  function makeDuet(song, melody) {
+    const out = [], chords = song.chords, [lo] = RANGE[song.counterKey] || [48, 96];
+    const at = t => { for (let i = chords.length - 1; i >= 0; i--) if (chords[i].t <= t) return chords[i]; return chords[0]; };
+    const kr = ch => song.keyRef + (ch.sec.shift || 0), pcs = ch => melodyTones(ch.c).map(x => mod12(x + kr(ch)));
+    let ph = null;
+    const pick = (m, ch, short) => {
+      const ct = pcs(ch), inCT = ct.includes(mod12(m)); let best = null, bs = Infinity;
+      for (const iv of [3, 4, 8, 9, 5, 7, 12, -3, -4, -8, -9]) {
+        const p = m - iv, ok = short && !inCT ? SCALE.has(mod12(p - kr(ch))) && [3, 4, 8, 9].includes(Math.abs(iv)) : ct.includes(mod12(p));
+        if (!ok || p < lo) continue;
+        const sc = ({ 3: 0, 4: 0, 8: 1, 9: 1, 5: 2.2, 7: 3.5, 12: 5 }[Math.abs(iv)]) + (iv < 0 ? 4 : 0) + (ph === null ? 0 : 0.22 * Math.abs(p - ph));
+        if (sc < bs) { bs = sc; best = p; }
+      }
+      return best;
+    };
+    song.secs.forEach((s, si) => {
+      const all = ['chorus', 'post', 'inst'].includes(s.role), t0 = s.b0 * 16, ms = melody.filter(m => m.sec === si);
+      const together = t => all || s.n < 8 || Math.floor((t - t0) / 64) % 2 === 1;
+      ms.forEach((m, i) => {
+        if (together(m.t)) {
+          const ch = at(m.t), end = m.t + m.d, nx = chords.find(c => c.t > m.t && c.t < end), p = pick(m.p, ch, m.d <= 2 && m.t % 4 !== 0), v = (m.v || 0.7) * 1.0;
+          if (p === null) return;
+          if (nx && !pcs(nx).includes(mod12(p))) { out.push({ t: m.t, d: nx.t - m.t, p, v, sec: si }); ph = p; const q = pick(m.p, nx, false); if (q !== null && end - nx.t >= 2) { out.push({ t: nx.t, d: end - nx.t, p: q, v: v * 0.92, sec: si }); ph = q; } }
+          else { out.push({ t: m.t, d: m.d, p, v, sec: si }); ph = p; }
+        } else {
+          const g0 = m.t + m.d, nxm = melody[melody.indexOf(m) + 1], gap = (nxm ? nxm.t : t0 + s.n * 16) - g0;
+          if (gap < 6 || i < 1) return;
+          /* 대답: 방금 메인이 부른 마지막 두 음을 코드음으로 옮겨 따라 한다 */
+          const src = ms.slice(Math.max(0, i - 1), i + 1); let t = g0 + (g0 % 2);
+          for (const x of src) { const d = Math.min(4, Math.max(2, x.d)); if (t + d > g0 + gap) break; const p = pick(x.p, at(t), false); if (p !== null) { out.push({ t, d, p, v: 0.6, sec: si }); ph = p; } t += d; }
+        }
+      });
+    });
+    return out.sort((a, b) => a.t - b.t);
+  }
   function clearMelody(song, melody) {
     const K = song.tracks.keys; if (!K || !K.length || !melody.length) return { secs: 0, notes: 0 };
     const ps = e => e.chord ? e.chord : [e.p];
@@ -1705,7 +1800,7 @@ const SongSketch = (() => {
     for (const s of form.secs) {
       let notes = null;
       if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(mulberry32(secSeeds[s.L].m ^ Math.imul(form.secs.indexOf(s) + 1, 0x27d4eb2f)), composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
-      else if ((s.role === 'inst' || (s.role === 'intro' && s.n >= 4)) && composed[H.chorusL] && rm() < 0.5) {
+      else if (((s.role === 'inst' && (opts.ev || 0) < 2) || (s.role === 'intro' && s.n >= 4)) && composed[H.chorusL] && rm() < 0.5) {
         /* 간주·인트로에서 훅을 악기로 미리 들려준다 */
         notes = composed[H.chorusL].notes.filter(x => x.t >= 0 && x.t < s.n * 16).map(x => Object.assign({}, x, { v: 0.55 }));
       }
@@ -1725,10 +1820,13 @@ const SongSketch = (() => {
     song.melodyMode = strict ? 'chord' : 'stats';
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
     if (strict) song.ending = resolveEnding(mulberry32(ms ^ 0x6a09e667), song, melody, G, keptAt);
+    song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead;
+    const solo = (opts.ev || 0) >= 2 ? makeInterlude(song, form, composed, melody, chordsAt, M, G, regs, keyRef, opts) : [];
     song.tracks.melody = melody;
-    song.clear = clearMelody(song, melody);
+    song.clear = clearMelody(song, solo.length ? melody.concat(solo) : melody);
     song.tracks.counter = G.counter ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
     song.counterInst = G.counter || null;
+    if ((opts.ev || 0) >= 2) mixCounter(song, melody, solo, G, opts);
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
     if (song.leadOverride && song.inst) song.inst.melody = { guitar: 'nylon', egtr: 'odgtr', sax: 'sax' }[song.lead] || song.lead;
     song.padInst = G.pad; song.compInst = G.comp;
@@ -1801,7 +1899,7 @@ const SongSketch = (() => {
     const IG = k => song.inst && song.inst[k] && INST[song.inst[k]] ? INST[song.inst[k]][0] : null, T = song.tracks || {};
     const out = [(LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : (IG('melody') ?? GM[song.lead])) ?? 0, IG('keys') ?? (song.compInst === 'epStab' ? 4 : song.compInst === 'gtr' ? 27 : 0)];
     if (T.pad && T.pad.length) out.push(IG('pad') ?? (GM[song.padInst] || 89));
-    if (T.counter && T.counter.length) out.push(IG('counter') ?? (GM[song.counterInst] || 0));
+    if (T.counter && T.counter.length) out.push((song.counterKey ? INST[song.counterKey][0] : IG('counter') ?? (GM[song.counterInst] || 0)));
     if (T.bass && T.bass.length) out.push(IG('bass') ?? (song.genre === 'rock' ? 34 : 33));
     return { programs: out, drumKit: T.drums && T.drums.length ? drumKitOf(song) : null };
   }
@@ -1815,7 +1913,7 @@ const SongSketch = (() => {
       const raw = [], piano = prog === 0 || prog === 1;
       /* 세기 배율(v1.9 믹스): 피아노 반주는 조금 세게(밝은 층), 드럼·베이스도 또렷하게 */
       const dk = { ballad: 1.9, ost: 1.6, light: 1.3, pulse: 1.3, heartbeat: 1.25, march: 1.2, pop: 1.25, citypop: 1.2 }[GENRES[song.genre] && GENRES[song.genre].drums] || 1.05;   /* 원래 약한 드럼 패턴일수록 더 */
-      const vk = name === 'Drums' ? dk : name === 'Bass' ? 1.25 : name === 'Keys' && piano ? 1.1 : name === 'Melody' ? 1.12 : 1;
+      const vk = name === 'Drums' ? dk : name === 'Bass' ? 1.25 : name === 'Keys' && piano ? 1.1 : name === 'Melody' ? 1.12 : name === 'Counter' && song.counterFront ? 1.08 : 1;
       for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(sw(e.t) * T16), 1, p, Math.round(clamp((e.v || 0.6) * vk, 0.05, 1.15) * 110)]); raw.push([Math.round(sw(e.t + e.d) * T16) - 1, 0, p, 0]); } }
       raw.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
       const out = [0, 0xff, 0x03, ...vlq(str(name).length), ...str(name)];
@@ -1823,8 +1921,10 @@ const SongSketch = (() => {
       /* 트랙 볼륨(CC7)·리버브 센드(CC91): 곡 스케치 재생기 믹스와 비슷하게(DAW로 가져가도 균형이 맞게) */
       /* 믹스(v1.9): 피아노를 앞으로(피아노 트랙 +), 베이스·드럼 또렷하게, 패드는 뒤로 */
       const VOL = { Melody: 120, Counter: 74, Keys: 96, Pad: 56, Bass: 126, Drums: 122 }, REV = { Melody: 46, Counter: 50, Keys: 36, Pad: 60, Bass: 8, Drums: 20 };
+      if (song.counterFront) VOL.Counter = 112;
       const vol = VOL[name] + (piano && (name === 'Keys' || name === 'Melody') ? 12 : 0);
       if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, Math.min(127, vol), 0, 0xb0 | ch, 91, Math.min(127, REV[name] + (song.dreamy ? 40 : 0)));
+      if (song.duet && (name === 'Melody' || name === 'Counter')) out.push(0, 0xb0 | ch, 10, name === 'Melody' ? 48 : 82);   /* 듀엣: 둘을 좌우로 조금 벌린다 */
       let last = 0;
       for (const [t, on, p, v] of raw) { out.push(...vlq(Math.max(0, t - last)), (on ? 0x90 : 0x80) | ch, clamp(p, 0, 127), v); last = Math.max(last, t); }
       out.push(0, 0xff, 0x2f, 0);
@@ -1838,7 +1938,7 @@ const SongSketch = (() => {
     tracks.push(track('Melody', 0, (LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : (IG('melody') ?? GM[song.lead])) ?? 0, T.melody));
     tracks.push(track('Keys', 1, IG('keys') ?? (song.compInst === 'epStab' ? 4 : song.compInst === 'gtr' ? 27 : 0), T.keys));
     if (T.pad.length) tracks.push(track('Pad', 2, IG('pad') ?? (GM[song.padInst] || 89), T.pad));
-    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, IG('counter') ?? (GM[song.counterInst] || 0), T.counter));
+    if (T.counter && T.counter.length) tracks.push(track('Counter', 4, (song.counterKey ? INST[song.counterKey][0] : IG('counter') ?? (GM[song.counterInst] || 0)), T.counter));
     if (T.bass.length) tracks.push(track('Bass', 3, IG('bass') ?? (song.genre === 'rock' ? 34 : 33), T.bass));
     /* 웅장한 환희는 드럼 채널에 48번(오케스트라 킷: 콘서트 큰북·팀파니·심벌즈 — orchestra.sf3) */
     if (T.drums.length) tracks.push(track('Drums', 9, drumKitOf(song), T.drums.map(d => ({ t: d.t, d: 1, p: DR[d.n], v: d.v }))));
@@ -1860,7 +1960,7 @@ const SongSketch = (() => {
  if (sc.bass) { const b = { step: STEP_L[sc.bass.step], alt: sc.bass.alt }; x += `<bass><bass-step>${b.step}</bass-step>${b.alt ? `<bass-alter>${b.alt}</bass-alter>` : ''}</bass>`; }
       return x + '</harmony>'; };
     let body = '';
-    const mel = song.tracks.melody;
+    const mel = song.solo && song.solo.length ? song.tracks.melody.concat(song.solo).sort((a, b) => a.t - b.t) : song.tracks.melody;   /* 간주 솔로도 악보에 */
     for (let b = 0; b < song.bars; b++) {
       const sec = song.secs.find(s => b >= s.b0 && b < s.b0 + s.n), kr = song.keyRef + (sec.shift || 0);
       body += `<measure number="${b + 1}">`;

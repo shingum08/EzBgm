@@ -49,7 +49,9 @@ const Playback = (() => {
   /* 멜로디 악기를 바꾼 곡: [샘플 묶음, 대체 신스] */
   const LEAD_SND = { egtr: ['odgtr', 'saw'], violin: ['violin', 'flute'], epiano: ['epiano', 'epiano'], piano: ['piano', 'piano'], flute: ['flute', 'flute'], guitar: ['nylon', 'pluck'],
     celesta: ['celesta', 'bell'], bell: ['celesta', 'bell'], vibes: ['vibes', 'bell'], sax: ['alto', 'square'], square: ['squarelead', 'square'], saw: ['sawlead', 'saw'] };
-  const sndFor = s => {
+  const sndFor = s => { const b = sndBase(s), I = typeof SongSketch !== 'undefined' ? SongSketch.INST : null; return s.counterKey && I && I[s.counterKey] ? Object.assign({}, b, { counter: [I[s.counterKey][1], I[s.counterKey][2]] }) : b; };
+  const lvl = k => k === 'counter' && song && song.counterFront ? 0.5 : LEVEL[k];   /* v1.33: 간주 솔로·듀엣은 멜로디만큼 */
+  const sndBase = s => {
     /* 카테고리가 악기 목록(song.inst)을 주면 그것으로, 아니면 장르별 SOUND */
     const I = typeof SongSketch !== 'undefined' ? SongSketch.INST : null;
     let b = SOUND[s.genre] || SOUND.ballad;
@@ -174,7 +176,7 @@ const Playback = (() => {
     for (const b of Object.values(buses)) { try { b.g.disconnect(); } catch (_) {} }
     buses = {};
     const send = Math.min(.8, (song.reverb ?? ({ ballad: .28, pop: .16, citypop: .13, dance: .1, newage: .36, ambient: .62, rpg: .3, rock: .14 }[song.genre] || .2)) + (song.dreamy ? .3 : 0));
-    for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : LEVEL[k]; const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
+    for (const k of Object.keys(LEVEL)) { const g = ctx.createGain(); g.gain.value = muted[k] ? 0 : lvl(k); const s = ctx.createGain(); s.gain.value = k === 'drums' ? send * .35 : send; if (song.duet && (k === 'melody' || k === 'counter') && ctx.createStereoPanner) { const pn = ctx.createStereoPanner(); pn.pan.value = k === 'melody' ? -.25 : .28; g.connect(pn); pn.connect(master); } else g.connect(master); g.connect(s); s.connect(rev); buses[k] = { g }; }
   }
 
   /* ── 신스 대체 음색 ── */
@@ -481,7 +483,7 @@ const Playback = (() => {
   }
 
   function position() { if (MO.playing) return Math.max(0, (performance.now() - MO.t0) / 1000 + MO.from); if (SF.playing) return SF.seq.currentTime; return playing && ctx ? Math.max(0, ctx.currentTime - startAt + offset) : offset; }
-  function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : LEVEL[k], ctx.currentTime, .02); }
+  function setMute(k, on) { muted[k] = !!on; sfMutes(); if (buses[k] && ctx) buses[k].g.gain.setTargetAtTime(on ? 0 : lvl(k), ctx.currentTime, .02); }
   return { exportMp3, exportWav, setUserBank, userBank: () => SF.user ? { name: SF.user.name, size: SF.user.size } : null, setMidiOut, midiOut: () => ({ port: MO.port, enabled: MO.enabled, clock: MO.clock }), midiTest, _parseMidi: parseMidi, needsOrch, _sf: () => SF, setQuality: q => { quality = q === 'hq' || q === 'std' ? q : 'sf'; }, quality: () => quality, play, stop, position, setMute, isPlaying: () => playing, mode: () => mode, seek: s => { offset = s; }, SETS, SOUND, _synth: (i, t, m) => { ensure(); synth(i, master, t, m, .5, .6); }, _drum: (n, t) => { ensure(); drum(master, t, n, .6); } };
 })();
 if (typeof module !== 'undefined') module.exports = Playback;

@@ -5,13 +5,18 @@ const root=require('path').resolve(__dirname,'..');global.POP_STATS=JSON.parse(f
 if(fs.existsSync(root+'/tools/data/style_stats.json'))global.STYLE_STATS=JSON.parse(fs.readFileSync(root+'/tools/data/style_stats.json','utf8'));   // 저장소의 샘플 카테고리도 전수 검사
 const SS=require(root+'/engine/songsketch.js');
 // v1.32: 레시피(정해진 조·템포·장단조)로 다시 만들면 같은 곡이어야 한다 — 옛 규칙(ev 없음)과 새 규칙(ev 1) 모두
-{let bad=0,tot=0;for(const ev of [undefined,1])for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=8;seed++){const a=SS.generate({genre,seed,ev}),b=SS.generate({genre,seed,ev,mode:a.mode,tonic:a.tonic,tempo:a.tempo,ref:a.ref,melody:a.melodyMode,introDrums:a.introDrums,harmony:a.harmony!=='color'?a.harmony:undefined,harmSeed:a.harmSeed,melSeed:a.melSeed,secSeeds:a.secSeeds});tot++;if(JSON.stringify(a.tracks)!==JSON.stringify(b.tracks))bad++}
+{let bad=0,tot=0;for(const ev of [undefined,1,2])for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=8;seed++){const a=SS.generate({genre,seed,ev}),b=SS.generate({genre,seed,ev,mode:a.mode,tonic:a.tonic,tempo:a.tempo,ref:a.ref,melody:a.melodyMode,introDrums:a.introDrums,harmony:a.harmony!=='color'?a.harmony:undefined,harmSeed:a.harmSeed,melSeed:a.melSeed,secSeeds:a.secSeeds});tot++;if(JSON.stringify(a.tracks)!==JSON.stringify(b.tracks))bad++}
  console.log('레시피 재현',tot-bad,'/',tot);if(bad)throw 'recipe not reproducible '+bad}
+// v1.33: 간주에는 늘 선율(멜로디 또는 솔로)이 있고, 듀엣은 후렴 멜로디의 대부분에 3·6도 화음이 붙는다
+{let inst=0,empty=0,mn=0,hn=0,ts=0,bad=0;for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=12;seed++)for(const duet of [false,true]){const s=SS.generate({genre,seed,ev:2,duet,lead:duet?'flute':undefined}),C=s.tracks.counter,M=s.tracks.melody;
+  for(const x of s.secs)if(x.role==='inst'&&x.n>=2){inst++;const a=x.b0*16,z=a+x.n*16;let hole=0;for(let b=a;b<z;b+=32)if(![...M,...C].some(e=>e.t<Math.min(z,b+32)&&e.t+e.d>b))hole++;if(hole)empty++}
+  if(duet)for(const m of M)if(s.secs[m.sec].role==='chorus'){mn++;const h=C.find(c=>c.t===m.t);if(h){hn++;if([3,4,8,9].includes(Math.abs(m.p-h.p)))ts++;if([1,2,6,10,11].includes(Math.abs(m.p-h.p)))bad++}}}
+ console.log('간주',inst,'곳 · 2마디 넘게 빈 곳',empty,'· 듀엣 후렴: 화음 붙은 음',(hn/mn).toFixed(2),'· 3·6도',(ts/hn).toFixed(2),'· 불협',(bad/hn).toFixed(3));if(empty/inst>0.05||hn/mn<0.9||ts/hn<0.7||bad/hn>0.03)throw 'interlude/duet'}
 let errs=0,n=0;const agg={},strictAgg=[];
 const v129={iv:0,step:0,rep:0,leap:0,pre:0,preTon:0,verse:0,verseTon:0,mel:0,under:0,longN:0,m7root:0};   // v1.29 기본 모드 검사(GRAMMAR §26)
 const REFS=Object.keys(SS.REFS);
 for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length of ['short','full'])for(let seed=1;seed<=20;seed++){
-  let s;try{s=SS.generate({genre,length,seed,ref,ev:1})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
+  let s;try{s=SS.generate({genre,length,seed,ref,ev:2})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
   n++;
   const m=s.tracks.melody;
   for(let i=0;i<m.length;i++){if(m[i].d<=0)throw 'dur '+genre;if(i&&m[i].t<m[i-1].t+m[i-1].d)throw 'overlap '+genre+seed;if(m[i].p<40||m[i].p>96)throw 'range '+m[i].p}
@@ -19,7 +24,7 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
   if(t!==s.bars*16)throw 'chord len';
   const end=Math.max(...Object.values(s.tracks).flat().map(e=>e.t+e.d));if(end>s.bars*16)throw 'past end '+genre+' '+end+' '+s.bars*16;
   if(!s.secs.some(x=>x.role==='chorus'))throw 'no chorus '+ref+genre+seed;
-  for(const c of (s.tracks.counter||[])){const ch=[...s.chords].reverse().find(x=>x.t<=c.t);const kr=s.keyRef+(ch.sec.shift||0);if(!SS.chordTones(ch.c).includes(((c.p-kr)%12+12)%12))throw 'counter non-chord '+genre+seed;if(c.t+c.d>s.bars*16)throw 'counter past end'}
+  for(const c of (s.tracks.counter||[])){const ch=[...s.chords].reverse().find(x=>x.t<=c.t);const kr=s.keyRef+(ch.sec.shift||0);if(!SS.chordTones(ch.c).includes(((c.p-kr)%12+12)%12)&&!(c.d<=2&&c.t%4!==0&&[0,2,4,5,7,9,11].includes(((c.p-kr)%12+12)%12)))throw 'counter non-chord '+genre+seed;if(c.t+c.d>s.bars*16)throw 'counter past end'}
   if(SS.GENRES[genre].drums&&s.introDrums!==true)throw 'intro drums default '+genre;
   if(SS.GENRES[genre].drums&&!s.tracks.drums.some(d=>d.t<s.secs[0].n*16&&d.t<16))throw 'no drums in first bar '+genre+seed;
   if(s.melodyMode==='chord'){ // 코드 구성음 모드: 강박 코드톤 100%, 반음계 음 0, 코드 밖 음은 박자 사이 짧은 음만
@@ -37,7 +42,7 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
     for(const nt of m){if(nt.d<4)continue;const ch=[...s.chords].reverse().find(c=>c.t<=nt.t),kr=s.keyRef+(ch.sec.shift||0);v129.longN++;if((ch.c.q==='M7'||ch.c.q==='M9')&&((nt.p-kr)%12+12)%12===ch.c.deg)v129.m7root++}
     if(seed<=4){const K=s.tracks.keys;for(const nt of m){if(nt.d<2)continue;let top=-1;for(const e of K){if(e.t>nt.t)break;if(e.t+e.d>nt.t)for(const p of (e.chord||[e.p]))if(p!=null&&p>top)top=p}v129.mel++;if(top>=nt.p)v129.under++}}}
   const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats',harmony:'stats'}).diag);   // 실측 비교는 실측 멜로디 + 실측 코드 진행
-  if(seed===1){const s2=SS.generate({genre,length,seed,ref,ev:1});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
+  if(seed===1){const s2=SS.generate({genre,length,seed,ref,ev:2});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
 console.log('songs',n,'errors',errs);
 {const m=a=>a.reduce((x,y)=>x+y,0)/a.length;const md=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a[a.length>>1]};
