@@ -4,11 +4,14 @@ const fs=require('fs');
 const root=require('path').resolve(__dirname,'..');global.POP_STATS=JSON.parse(fs.readFileSync(root+'/tools/data/pop_stats.json','utf8'));
 if(fs.existsSync(root+'/tools/data/style_stats.json'))global.STYLE_STATS=JSON.parse(fs.readFileSync(root+'/tools/data/style_stats.json','utf8'));   // 저장소의 샘플 카테고리도 전수 검사
 const SS=require(root+'/engine/songsketch.js');
+// v1.32: 레시피(정해진 조·템포·장단조)로 다시 만들면 같은 곡이어야 한다 — 옛 규칙(ev 없음)과 새 규칙(ev 1) 모두
+{let bad=0,tot=0;for(const ev of [undefined,1])for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=8;seed++){const a=SS.generate({genre,seed,ev}),b=SS.generate({genre,seed,ev,mode:a.mode,tonic:a.tonic,tempo:a.tempo,ref:a.ref,melody:a.melodyMode,introDrums:a.introDrums,harmony:a.harmony!=='color'?a.harmony:undefined,harmSeed:a.harmSeed,melSeed:a.melSeed,secSeeds:a.secSeeds});tot++;if(JSON.stringify(a.tracks)!==JSON.stringify(b.tracks))bad++}
+ console.log('레시피 재현',tot-bad,'/',tot);if(bad)throw 'recipe not reproducible '+bad}
 let errs=0,n=0;const agg={},strictAgg=[];
 const v129={iv:0,step:0,rep:0,leap:0,pre:0,preTon:0,verse:0,verseTon:0,mel:0,under:0,longN:0,m7root:0};   // v1.29 기본 모드 검사(GRAMMAR §26)
 const REFS=Object.keys(SS.REFS);
 for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length of ['short','full'])for(let seed=1;seed<=20;seed++){
-  let s;try{s=SS.generate({genre,length,seed,ref})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
+  let s;try{s=SS.generate({genre,length,seed,ref,ev:1})}catch(e){errs++;if(errs<5)console.log('ERR',ref,genre,length,seed,e.stack.split('\n').slice(0,3).join(' | '));continue}
   n++;
   const m=s.tracks.melody;
   for(let i=0;i<m.length;i++){if(m[i].d<=0)throw 'dur '+genre;if(i&&m[i].t<m[i-1].t+m[i-1].d)throw 'overlap '+genre+seed;if(m[i].p<40||m[i].p>96)throw 'range '+m[i].p}
@@ -34,7 +37,7 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
     for(const nt of m){if(nt.d<4)continue;const ch=[...s.chords].reverse().find(c=>c.t<=nt.t),kr=s.keyRef+(ch.sec.shift||0);v129.longN++;if((ch.c.q==='M7'||ch.c.q==='M9')&&((nt.p-kr)%12+12)%12===ch.c.deg)v129.m7root++}
     if(seed<=4){const K=s.tracks.keys;for(const nt of m){if(nt.d<2)continue;let top=-1;for(const e of K){if(e.t>nt.t)break;if(e.t+e.d>nt.t)for(const p of (e.chord||[e.p]))if(p!=null&&p>top)top=p}v129.mel++;if(top>=nt.p)v129.under++}}}
   const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats',harmony:'stats'}).diag);   // 실측 비교는 실측 멜로디 + 실측 코드 진행
-  if(seed===1){const s2=SS.generate({genre,length,seed,ref});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
+  if(seed===1){const s2=SS.generate({genre,length,seed,ref,ev:1});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
 console.log('songs',n,'errors',errs);
 {const m=a=>a.reduce((x,y)=>x+y,0)/a.length;const md=a=>{a=a.filter(x=>x!=null).sort((x,y)=>x-y);return a[a.length>>1]};

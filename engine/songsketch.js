@@ -562,7 +562,14 @@ const SongSketch = (() => {
       { id: 'iv', w: 2, ch: [[5, 'M', 2], [5, 'm', 2], [0, 'M', 4]] },
       { id: 'pop', w: 1, ch: [[0, 'M', 2], [7, 'M', 2], [9, 'm', 2], [5, 'M', 2]] },
       { id: 'pop2', w: 1, ch: [[9, 'm', 2], [5, 'M', 2], [0, 'M', 2], [7, 'M', 2]] },
-      { id: 'I37', w: 1, ch: [[0, 'M', 2], [4, '7', 2], [9, 'm', 2], [0, '7', 2]], next: [5] }
+      { id: 'I37', w: 1, ch: [[0, 'M', 2], [4, '7', 2], [9, 'm', 2], [0, '7', 2]], next: [5] },
+      /* 애절하면서 설레는 부속7 사슬(v1.32, 규칙 — GRAMMAR §27, 사용자 👍 피드백의 43625와 같은 갈래). warm: opts.ev ≥ 1에서만 */
+      { id: 'w43625up', warm: 1, w: 2, ch: [[5, 'M7', 2], [4, '7', 2], [9, 'm7', 2], [9, '7', 2], [2, 'm7', 2], [4, 'm7', 2], [5, 'M7', 2], [7, '7', 2]] },
+      { id: 'w4361', warm: 1, w: 2, ch: [[5, 'M7', 2], [4, '7', 2], [9, 'm7', 2], [0, '7', 2]], next: [5] },
+      { id: 'w45362', warm: 1, w: 2, ch: [[5, 'M7', 2], [7, '7', 2], [4, 'm7', 2], [9, '7', 2], [2, 'm7', 2], [7, '7', 2], [0, 'M', 4]] },
+      { id: 'w1625', warm: 1, w: 1, ch: [[0, 'M', 2], [9, '7', 2], [2, 'm7', 2], [7, '7', 2]] },
+      { id: 'w2536', warm: 1, w: 2, ch: [[2, 'm7', 2], [7, '7', 2], [4, 'm7', 2], [9, '7', 2], [2, 'm7', 2], [5, 'm', 2], [0, 'M', 4]] },
+      { id: 'w6drop', warm: 1, w: 2, ch: [[9, 'm7', 2], [4, '7', 2], [5, 'M7', 2], [0, 'M', 2], [2, 'm7', 2], [4, '7', 2], [5, 'M7', 2], [7, '7', 2]] }
     ],
     minor: [
       { id: 'mcircle', w: 3, ch: [[9, 'm', 2], [2, 'm', 2], [7, 'M', 2], [0, 'M', 2], [5, 'M', 2], [11, 'm7b5', 2], [4, '7', 2], [9, 'm', 2]] },
@@ -571,7 +578,10 @@ const SongSketch = (() => {
       { id: 'lament', w: 2, ch: [[9, 'm', 2], [9, 'm', 2, 10], [5, 'M', 2], [4, '7', 2]] },
       { id: 'ivVi', w: 2, ch: [[2, 'm', 2], [4, '7', 2], [9, 'm', 4]] },
       { id: '67i', w: 2, ch: [[5, 'M', 2], [7, 'M', 2], [9, 'm', 4]] },
-      { id: 'iivVi', w: 1, ch: [[9, 'm', 2], [2, 'm', 2], [4, '7', 2], [9, 'm', 2]] }
+      { id: 'iivVi', w: 1, ch: [[9, 'm', 2], [2, 'm', 2], [4, '7', 2], [9, 'm', 2]] },
+      { id: 'wm6531', warm: 1, w: 2, ch: [[5, 'M7', 2], [4, '7', 2], [9, 'm7', 2], [0, '7', 2]], next: [5, 2] },
+      { id: 'wm6end', warm: 1, w: 2, ch: [[5, 'M7', 2], [4, '7', 2], [9, 'm', 4]] },
+      { id: 'wm6half', warm: 1, w: 1, ch: [[2, 'm7', 2], [7, '7', 2], [5, 'M7', 2], [4, '7', 2]] }
     ],
     /* 어두운 화성(전투·보스·던전·시네마틱·공포·게임오버) 단조 전용 틀(v1.25, 규칙 — GRAMMAR §24): 게임·영화 음악 교과서의 이름 붙은 진행.
        에픽 i–♭VI–♭III–♭VII, 에올리안 i–♭VII–♭VI–♭VII, 안달루시아 i–♭VII–♭VI–V, 드라마 i–♭VI–iv–V, 영웅 i–♭III–♭VII–iv,
@@ -593,10 +603,16 @@ const SongSketch = (() => {
     if (P[genre] !== undefined) return P[genre];
     return ['dark', 'loop', 'drone', 'fanfare'].includes(G.harm) ? 0 : 0.25;   /* 그 밖의 샘플 카테고리(서정·추억·모험…): 샘플 색을 지키며 4곡에 1곡꼴 섹션 */
   }
-  function idiomSection(r, nBars, role, mode, G, last, genre) {
+  /* 부속7이 있는 마디를 남겼으면(🔒) 나머지 섹션도 그 갈래(warm)를 더 자주 쓴다 — 남긴 진행과 색이 이어지게(v1.32, 규칙) */
+  function isWarmKeep(keep, mode) {
+    return Array.isArray(keep) && keep.some(k => k && Array.isArray(k.ch) && k.ch.some(x => x.c && /^(7|9)$/.test(x.c.q) && (mode === 'minor' ? [0, 9, 2] : [0, 2, 4, 9]).includes(x.c.deg)));
+  }
+  const WARM = new Set(['rpg', 'ballad', 'emotional', 'pop', 'citypop', 'newage', 'lofi', 'menu', 'nostalgia', 'adventure', 'tender']);
+  function idiomSection(r, nBars, role, mode, G, last, genre, ev, warm) {
     if (nBars % 4) return null;
     if (G.harm === 'dark' && mode !== 'minor') return null;
-    const L = G.harm === 'dark' ? IDIOMS.minor.concat(IDIOMS.dark.filter(x => !x.g || x.g.includes(genre))) : IDIOMS[mode], I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, T = FUNC_NEXT[mode];
+    const all = G.harm === 'dark' ? IDIOMS.minor.concat(IDIOMS.dark.filter(x => !x.g || x.g.includes(genre))) : IDIOMS[mode];
+    const L = all.filter(x => !x.warm || (ev >= 1 && G.harm !== 'dark')), wm = x => (ev >= 1 && (x.warm || x.id === '43625' || x.id === 'circle7') ? (warm ? 5 : WARM.has(genre) ? 1.6 : 0.5) : 1), I = mode === 'minor' ? 9 : 0, V = mode === 'minor' ? 4 : 7, T = FUNC_NEXT[mode];
     const endKind = role === 'chorus' || last ? 'auth' : role === 'bridge' ? 'half' : (r() < 0.6 ? 'half' : 'auth');
     const starts = role === 'chorus' ? (mode === 'minor' ? [9, 5, 2] : [0, 5, 9]) : role === 'bridge' ? (mode === 'minor' ? [5, 2, 0] : [9, 5, 2, 4]) : (mode === 'minor' ? [9, 2] : [0, 5]);
     const bars = x => x.ch.reduce((a, c) => a + c[2], 0) / 2, end = x => x.ch[x.ch.length - 1];
@@ -608,7 +624,7 @@ const SongSketch = (() => {
         const fin = b + bars(x) >= nBars, e = end(x), d0 = x.ch[0][0];
         if (fin && (x.next || (endKind === 'auth' ? e[0] !== I || e[1] !== TRIQ[mode][I] || e[3] !== undefined : e[0] !== V))) return [x, 0];
         if (!fin && x.next === undefined && bars(x) === left) return [x, 0];
-        let w = x.w * (prev === null ? (starts.includes(d0) ? 3 : 0.1) : prev.next ? (prev.next.includes(d0) ? 3 : 0) : tw(end(prev)[0], d0));
+        let w = x.w * wm(x) * (prev === null ? (starts.includes(d0) ? 3 : 0.1) : prev.next ? (prev.next.includes(d0) ? 3 : 0) : tw(end(prev)[0], d0));
         if (prev && prev.ch[0][0] === d0 && prev.ch[1][0] === x.ch[1][0]) w *= 3;   /* A A': 앞 틀과 같은 머리(왕도 → 왕도 I 끝) */
         return [x, w];
       }).filter(x => x[1] > 0);
@@ -849,7 +865,7 @@ const SongSketch = (() => {
         /* 원곡 진행(v1.21): 레퍼런스 곡을 골랐으면 그 곡의 이 역할 구간을 그대로 — 빌린 색 정리·색 입히기·종지 고치기를 하지 않는다 */
         if (opt.refSong) { const hc = copySection(r, opt.refSong, need[L], role); if (hc) { srcL[L] = 'copy'; byL[L] = hc; continue; } }
         /* 명곡 진행 틀(v1.20): 장르 비중만큼 먼저 틀로, 아니면 샘플 프레이즈(샘플 비중), 아니면 교회 화성 규칙 */
-        let h = r() < idiomP(G, opt.genre) ? idiomSection(r, need[L], role, opt.mode, G, isLast, opt.genre) : null;
+        let h = r() < (opt.warm ? Math.max(0.75, idiomP(G, opt.genre)) : idiomP(G, opt.genre)) ? idiomSection(r, need[L], role, opt.mode, G, isLast, opt.genre, opt.ev, opt.warm) : null;
         srcL[L] = h ? 'idiom' : 'style';
         if (!h) h = sty && r() < opt.style.w ? styleSection(r, need[L], role, opt.mode, G, sty, isLast, allow) : null;
         if (!h) srcL[L] = 'church';
@@ -1603,12 +1619,14 @@ const SongSketch = (() => {
     let refSong = null;
     if (refsC && refsC.length && opts.copy !== false && hm_ok(opts, G)) {
       const rr = mulberry32(hs ^ 0x7f4a7c15), pool = refsC.filter(x => !(opts.mode === 'minor' || opts.mode === 'major') || x.mode === opts.mode);
-      if (pool.length && rr() < ((STc.meta || {}).copy || 0)) refSong = pool[Math.floor(rr() * pool.length)];
+      if (pool.length && rr() < ((STc.meta || {}).copy || 0)) { const u = rr(), any = refsC[Math.floor(u * refsC.length)]; refSong = pool.includes(any) ? any : pool[Math.floor(u * pool.length)]; }   /* 장·단조가 정해진 레시피도 처음과 같은 곡을 고르게(v1.32) */
     }
     const mode = opts.mode === 'minor' || opts.mode === 'major' ? opts.mode : refSong ? refSong.mode : (rmode < minorP ? 'minor' : 'major');
-    const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : Math.floor(r() * 12);
+    /* v1.32: 조·템포를 정해 줘도 난수는 똑같이 뽑는다 — 레시피(정해진 조·템포)로 다시 만들 때 뒤의 형식이 밀리지 않게(저장한 곡 720개 중 81개만 같던 버그) */
+    const rTonic = Math.floor(r() * 12), rTempo = r();
+    const tonic = opts.tonic !== undefined ? mod12(opts.tonic) : rTonic;
     const keyRef = mode === 'minor' ? mod12(tonic + 3) : tonic;   /* 통계는 나란한조 장조 기준 */
-    let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * r());
+    let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * rTempo);
     if (refSong && !opts.tempo) tempo = Math.round(refSong.tempo - 3 + (tempo - tRange[0]) / Math.max(1, tRange[1] - tRange[0]) * 6);
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
     const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
@@ -1623,7 +1641,7 @@ const SongSketch = (() => {
       const g = given[L] || {};
       secSeeds[L] = { h: (g.h === undefined ? (hs ^ hashL(L)) : g.h) >>> 0, m: (g.m === undefined ? (ms ^ hashL(L) ^ 0x5bd1e995) : g.m) >>> 0 };
     }
-    const opt = { mode, genre, refSong, dreamy: !!opts.dreamy, style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
+    const opt = { mode, genre, refSong, dreamy: !!opts.dreamy, ev: opts.ev || 0, warm: (opts.ev || 0) >= 1 && isWarmKeep(opts.keep, mode), style: SI ? { id: genre, w: SI.weight } : null, harmony: hm, rngH: L => mulberry32(secSeeds[L].h ^ 0x9e3779b9) };
     const H = planHarmony(rh, form, opt, G);
     /* 전조: 마지막 후렴 묶음 +2(또는 +1) */
     const chorusIdx = form.secs.map((s, i) => s.role === 'chorus' ? i : -1).filter(i => i >= 0);
