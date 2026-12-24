@@ -81,3 +81,8 @@ v0.27.1까지 쓰던 Weimar Jazz Database(ODbL 1.0) 파생 통계는 v1.0에서 
 - 국립국악원 「국악기 디지털 음원」 단음: https://www.gugak.go.kr/digitaleum/front/monotone/list.do — 산조가야금·태평소·대피리·산조아쟁·생황·양금·장구·꽹과리·징·용고·좌고·진고
   - 라이선스: 공공누리 제1유형(출처표시) — 상업 이용·변경 가능, 출처 표기 필요. 앱 바닥글과 이 문서에 표기(`sounds/LICENSE-Gugak.txt`).
   - 가공: 음 단위로 자르고 모노·음량 맞춤·조율 보정·반복 구간을 만들어 Ogg Vorbis 사운드폰트로 묶음(`tools/build_gugak.py`). 원본 WAV는 저장소에 넣지 않는다.
+
+## 화면 글꼴 (스킨, v1.35)
+
+- 파일 안에 넣은 글꼴(쓰는 글자만 추림): Galmuri11(`skin/LICENSE-Galmuri.txt`) · Limelight(`skin/LICENSE-Limelight.txt`) · DejaVu Sans(`skin/LICENSE-DejaVu.txt`)
+- 구글 글꼴에서 받는 것: IBM Plex Sans KR · Poppins 등(SIL OFL 1.1)

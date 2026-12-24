@@ -7,6 +7,7 @@
 
 ```
 app/template.html        UI·CSS (<script id="engine">/*__ENGINE__*/</script> 자리에 엔진이 들어간다)
+skin/ · skin.py          스킨 3종 원본(뼈대 shell.html·base.css, 스킨별 css)과 입히는 도구, 넣은 글꼴 라이선스. 이미 template.html에 입혀져 있으니 화면을 고칠 때는 template.html을 고친다(skin.py는 다시 돌리면 멈춘다)
 engine/songsketch.js     순수 로직: parsePrompt → generate → toMidi/toMusicXml/zip, diagnose
 engine/playback.js       Web Audio: 샘플 가상악기(+신스 대체) · 드럼 · 룩어헤드 스케줄러
 engine/pop_stats.js      생성 데이터(corpora.kr·jp·cn·pd 통계) — tools/analyze_pop.py 산출물, 손으로 고치지 말 것
