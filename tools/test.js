@@ -8,7 +8,7 @@ const SS=require(root+'/engine/songsketch.js');
 {let bad=0,tot=0;for(const ev of [undefined,1,2])for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=8;seed++){const a=SS.generate({genre,seed,ev}),b=SS.generate({genre,seed,ev,mode:a.mode,tonic:a.tonic,tempo:a.tempo,ref:a.ref,melody:a.melodyMode,introDrums:a.introDrums,harmony:a.harmony!=='color'?a.harmony:undefined,harmSeed:a.harmSeed,melSeed:a.melSeed,secSeeds:a.secSeeds});tot++;if(JSON.stringify(a.tracks)!==JSON.stringify(b.tracks))bad++}
  console.log('레시피 재현',tot-bad,'/',tot);if(bad)throw 'recipe not reproducible '+bad}
 // v1.33: 간주에는 늘 선율(멜로디 또는 솔로)이 있고, 듀엣은 후렴 멜로디의 대부분에 3·6도 화음이 붙는다
-{let inst=0,empty=0,mn=0,hn=0,ts=0,bad=0;for(const genre of Object.keys(SS.GENRES))for(let seed=1;seed<=12;seed++)for(const duet of [false,true]){const s=SS.generate({genre,seed,ev:2,duet,lead:duet?'flute':undefined}),C=s.tracks.counter,M=s.tracks.melody;
+{let inst=0,empty=0,mn=0,hn=0,ts=0,bad=0;for(const genre of Object.keys(SS.GENRES).filter(g=>!SS.GENRES[g].pan||SS.GENRES[g].panEv))for(let seed=1;seed<=12;seed++)for(const duet of [false,true]){const s=SS.generate({genre,seed,ev:2,duet,lead:duet?'flute':undefined}),C=s.tracks.counter,M=s.tracks.melody;
   for(const x of s.secs)if(x.role==='inst'&&x.n>=2){inst++;const a=x.b0*16,z=a+x.n*16;let hole=0;for(let b=a;b<z;b+=32)if(![...M,...C].some(e=>e.t<Math.min(z,b+32)&&e.t+e.d>b))hole++;if(hole)empty++}
   if(duet)for(const m of M)if(s.secs[m.sec].role==='chorus'){mn++;const h=C.find(c=>c.t===m.t);if(h){hn++;if([3,4,8,9].includes(Math.abs(m.p-h.p)))ts++;if([1,2,6,10,11].includes(Math.abs(m.p-h.p)))bad++}}}
  console.log('간주',inst,'곳 · 2마디 넘게 빈 곳',empty,'· 듀엣 후렴: 화음 붙은 음',(hn/mn).toFixed(2),'· 3·6도',(ts/hn).toFixed(2),'· 불협',(bad/hn).toFixed(3));if(empty/inst>0.05||hn/mn<0.9||ts/hn<0.7||bad/hn>0.03)throw 'interlude/duet'}
@@ -27,6 +27,7 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
   for(const c of (s.tracks.counter||[])){const ch=[...s.chords].reverse().find(x=>x.t<=c.t);const kr=s.keyRef+(ch.sec.shift||0);if(!SS.chordTones(ch.c).includes(((c.p-kr)%12+12)%12)&&!(c.d<=2&&c.t%4!==0&&[0,2,4,5,7,9,11].includes(((c.p-kr)%12+12)%12)))throw 'counter non-chord '+genre+seed;if(c.t+c.d>s.bars*16)throw 'counter past end'}
   if(SS.GENRES[genre].drums&&s.introDrums!==true)throw 'intro drums default '+genre;
   if(SS.GENRES[genre].drums&&!s.tracks.drums.some(d=>d.t<s.secs[0].n*16&&d.t<16))throw 'no drums in first bar '+genre+seed;
+  if(s.percOnly)continue;   // 사물놀이 타악만: 선율·화성 검사는 해당 없음
   if(s.melodyMode==='chord'){ // 코드 구성음 모드: 강박 코드톤 100%, 반음계 음 0, 코드 밖 음은 박자 사이 짧은 음만
     if(s.diag.chordtoneStrong<1)throw 'strong non-chord '+ref+genre+seed+' '+s.diag.chordtoneStrong;
     if(s.diag.chromatic>0)throw 'chromatic '+ref+genre+seed;
@@ -41,6 +42,7 @@ for(const ref of REFS)for(const genre of Object.keys(SS.GENRES))for(const length
     for(let i=1;i<m.length;i++){if(m[i].t-(m[i-1].t+m[i-1].d)>=8)continue;const d=Math.abs(m[i].p-m[i-1].p);v129.iv++;if(d===0)v129.rep++;else if(d<=2)v129.step++;else v129.leap++}
     for(const nt of m){if(nt.d<4)continue;const ch=[...s.chords].reverse().find(c=>c.t<=nt.t),kr=s.keyRef+(ch.sec.shift||0);v129.longN++;if((ch.c.q==='M7'||ch.c.q==='M9')&&((nt.p-kr)%12+12)%12===ch.c.deg)v129.m7root++}
     if(seed<=4){const K=s.tracks.keys;for(const nt of m){if(nt.d<2)continue;let top=-1;for(const e of K){if(e.t>nt.t)break;if(e.t+e.d>nt.t)for(const p of (e.chord||[e.p]))if(p!=null&&p>top)top=p}v129.mel++;if(top>=nt.p)v129.under++}}}
+  if(SS.GENRES[genre].pan)continue;   // 판 형식(외침·쉬는 마디)은 대중가요 실측 비교에서 뺀다
   const k=ref+'/'+(['newage','ambient'].includes(genre)?'newage':'pop')+'/'+length;(agg[k]=agg[k]||[]).push(SS.generate({genre,length,seed,ref,melody:'stats',harmony:'stats'}).diag);   // 실측 비교는 실측 멜로디 + 실측 코드 진행
   if(seed===1){const s2=SS.generate({genre,length,seed,ref,ev:2});if(JSON.stringify(s2.tracks)!==JSON.stringify(s.tracks))throw 'not reproducible';}
 }
@@ -82,9 +84,17 @@ console.log('중국 중심 onset lag repeat  1:',mean(lag[1]),' 2:',mean(lag[2])
   if(SS.programsOf(s).drumKit!==49)bad++;if(s.jang==='byeol')for(const x of s.secs)if(x.role==='verse'&&s.tracks.melody.slice(0,-1).some(m=>m.sec===s.secs.indexOf(x)&&m.t>=x.b0*16&&((m.t/16|0)-x.b0)%4>1))bad++;
   if(s.trip&&s.tracks.melody.some(m=>m.t%2))bad++;SS.toMidi(s)}
  SS.generate({genre:'sagukwar',seed:1});const p=SS.generate({genre:'pop',seed:1,ref:'kr'});if(!p.tracks.melody.some(m=>[5,11].includes((((m.p-p.keyRef-(p.secs[m.sec].shift||0))%12)+12)%12)))bad++;
- for(const [t,g] of [['사극 전투','sagukwar'],['조용한 사극','saguklyric'],['국악 승리','sagukwin'],['비장한 사극','sagukepic'],['사물놀이','samul']])if(SS.parsePrompt(t).genre!==g)bad++;
+ for(const [t,g] of [['사극 전투','sagukwar'],['조용한 사극','saguklyric'],['국악 승리','sagukwin'],['비장한 사극','sagukepic'],['사물놀이','samultae'],['사물놀이 타악만','samulperc'],['별달거리','samul'],['사물놀이 승리','samulwin'],['사물놀이 합주','samulmix']])if(SS.parsePrompt(t).genre!==g)bad++;
  const o=SS.parsePrompt('가야금과 태평소 듀엣');if(o.lead!=='gayageum'||o.duetWith!=='taepyeongso')bad++;
  if(bad)throw 'saguk '+bad;console.log('사극 카테고리 검사 통과',n,'곡')}
+// v1.36 사물놀이: 사물 킷(50), 구간마다 장단, 타악만은 선율 없음, 장단은 한 곡에 4가지 이상(긴 곡), 사물 구간·4마디 끝은 선율이 비고, 3분박 구간 선율은 8분 자리·굿거리는 4분 자리에만
+{let bad=[],n=0;const seen=new Set();for(const genre of Object.keys(SS.GENRES).filter(g=>SS.GENRES[g].group==='samul'))for(const length of [undefined,'short','full'])for(let seed=1;seed<=40;seed++){const s=SS.generate({genre,seed,ev:3,length,ref:'mit'}),M=s.tracks.melody;n++;s.secs.forEach(x=>seen.add(x.label));
+  if(SS.programsOf(s).drumKit!==50)bad.push('kit');if((genre==='samulperc')!==!M.length)bad.push('melody '+genre+seed);if(length==='full'&&new Set(s.secs.map(x=>x.jang)).size<4)bad.push('jangdan '+seed);
+  if(s.tracks.drums.length/(s.bars*240/s.tempo)<14)bad.push('thin '+genre+seed);for(const x of s.secs)for(let k=0;k<x.n;k++)if(!s.tracks.drums.some(d=>d.t>=(x.b0+k)*16-.1&&d.t<(x.b0+k+1)*16)&&x.jang!=='maejeum')bad.push('empty bar');
+  for(const m of M.slice(0,-1)){const x=s.secs.find(q=>m.t>=q.b0*16&&m.t<(q.b0+q.n)*16),k=(m.t/16|0)-x.b0;if(x.role==='inst')bad.push('inst');if(x.n>=8&&k%4===3&&x.jang!=='byeol')bad.push('answer '+genre+seed);if(x.jang==='jajin'&&m.t%2||x.jang==='gutgeori'&&m.t%4)bad.push('grid')}
+  if(genre==='samultae'&&(s.tracks.keys.length||s.tracks.bass.length))bad.push('bare');SS.toMidi(s);SS.toMusicXml(s)}
+ for(const j of ['chilchae','semachi','eotmori','gutgeori','jjaksoe'])if(!SS.generate({genre:'samultae',seed:3,ev:3,jang:j}).secs.some(x=>x.jang===j))bad.push('ask '+j);
+ if(bad.length)throw 'samul '+bad.length+' '+[...new Set(bad)].slice(0,6);console.log('사물놀이 검사 통과',n,'곡 · 장단',[...seen].join('·'))}
 // 카테고리 예시 문장(칩)이 그 카테고리로 읽히는지
 {const bad=Object.entries(SS.GENRES).filter(([id,g])=>SS.parsePrompt(g.ex).genre!==id).map(([id])=>id);if(bad.length)throw 'category example parse '+bad;console.log('카테고리 예시 문장 '+Object.keys(SS.GENRES).length+'개 인식 통과')}
 // 샘플 카테고리: 같은 스키마 통계를 STYLE_STATS로 넣으면 ① 기존 카테고리에 섞이고 ② 새 카테고리(base 편곡 빌림)가 생긴다 — 실제 통계 대신 중국 통계로 흉내

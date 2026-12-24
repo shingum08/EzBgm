@@ -48,6 +48,13 @@ KIT = {35: ([('jingo_1.wav', 127)], 1.6, 0), 36: ([('Yonggo_3.wav', 70), ('Yongg
        37: ([('Janggu_6_2.wav', 127)], .4, 40),
        46: ([('Kkwaenggwari_1_2.wav', 70), ('Kkwaenggwari_1_1.wav', 127)], 1.4, 60), 42: ([('Kkwaenggwari_4_2.wav', 70), ('Kkwaenggwari_4_1.wav', 127)], .25, 60),
        49: ([('Jing_1.wav', 127)], 7.0, 20)}
+# 사물놀이 킷(50번): 꽹과리 둘(좌우, 뒤쪽 꽹과리는 조금 낮게)·장구 둘·북·징 — 키: (약, 강 파일, 길이, 감쇠 cB, 좌우, 조율 센트, 배타 묶음)
+_K, _J = 'Kkwaenggwari_', 'Janggu_'
+KIT2 = {46: (_K+'1_2', _K+'1_1', 1.0, 58, -210, 0, 5), 52: (_K+'2_2', _K+'2_1', 1.0, 58, -210, 0, 5), 44: (_K+'5_2', _K+'5_1', .32, 62, -210, 0, 5), 42: (_K+'4_2', _K+'4_1', .12, 70, -210, 0, 5),
+        51: (_K+'2_2', _K+'2_1', 1.0, 62, 230, -95, 6), 53: (_K+'3_3', _K+'3_1', 1.0, 62, 230, -95, 6), 59: (_K+'5_3', _K+'5_2', .32, 66, 230, -95, 6), 80: (_K+'4_3', _K+'4_1', .12, 74, 230, -95, 6),
+        45: (_J+'1_3', _J+'1_1', .55, 14, -100, 0, 0), 38: (_J+'2_3', _J+'2_1', .3, 18, -100, 0, 0), 37: (_J+'6_2', _J+'2_2', .3, 18, -100, 0, 0), 47: (_J+'3_2', _J+'3_1', .5, 18, -100, 0, 0),
+        48: (_J+'1_3', _J+'1_2', .55, 14, 120, 60, 0), 40: (_J+'2_3', _J+'5_1', .3, 18, 120, 60, 0), 39: (_J+'5_3', _J+'2_2', .3, 18, 120, 60, 0), 50: (_J+'3_2', _J+'3_1', .5, 18, 120, 60, 0),
+        36: ('Yonggo_3', 'Yonggo_1', .4, 18, 25, 0, 0), 41: ('Jwago_3', 'Jwago_1', .9, 10, 25, 0, 0), 35: ('jingo_2', 'jingo_1', 1.4, 0, 0, 0, 0), 49: ('Jing_2', 'Jing_1', 5.0, 75, -25, 0, 0)}
 def main():
     ap = argparse.ArgumentParser(); ap.add_argument('src'); ap.add_argument('--out', default=os.path.join(os.path.dirname(__file__), '..', 'sounds', 'gugak.sf3')); a = ap.parse_args()
     find = lambda n: next(iter(sorted(glob.glob(os.path.join(glob.escape(a.src), '**', n), recursive=True))), None)
@@ -88,6 +95,12 @@ def main():
             f = find(fn); x = B.fade_to(B.norm(B.trim_onset(load(f)), 'peak'), dur, min(.5, dur * .4))
             kz.append(dict(lo=k, hi=k, vlo=vlo, vhi=vhi, root=k, cents=0, loop=False, si=len(samples), att=att, excl=5 if k in (42, 46, 44) else 0)); samples.append((f'kit{k}_{vhi}', B.enc(x), 60, 0, 0)); vlo = vhi + 1
     pres.append((128, 49, 'Gugak Kit', len(insts))); insts.append(('Gugak Kit', 2.0, kz))
+    kz = []; SI = {}
+    for k, (lo, hi, dur, att, pan, cents, ex) in KIT2.items():
+        for fn, vlo, vhi in ((lo, 0, 79), (hi, 80, 127)):
+            if (fn, dur) not in SI: SI[fn, dur] = len(samples); samples.append((f'sm_{fn}'[:19], B.enc(B.fade_to(B.norm(B.trim_onset(load(find(fn + '.wav'))), 'peak'), dur, min(.5, dur * .4))), 60, 0, 0))
+            kz.append(dict(lo=k, hi=k, vlo=vlo, vhi=vhi, root=k, cents=cents, loop=False, si=SI[fn, dur], att=att, pan=pan, excl=ex))
+    pres.append((128, 50, 'Samulnori Kit', len(insts))); insts.append(('Samulnori Kit', 2.0, kz))
     B.write_sf3(a.out, samples, insts, pres, ('SongSketch Gugak', 'National Gugak Center (samples); SongSketch (mapping)', 'Gugak instrument digital sounds, National Gugak Center of Korea (gugak.go.kr), KOGL Type 1 (attribution)', 'Mono, Ogg Vorbis. Built by tools/build_gugak.py'))
     print(f'{a.out}: 샘플 {len(samples)} · 프리셋 {len(pres)} · {os.path.getsize(a.out) / 1e6:.1f}MB')
 if __name__ == '__main__': main()

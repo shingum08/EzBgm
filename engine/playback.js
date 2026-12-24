@@ -90,7 +90,7 @@ const Playback = (() => {
 
   /* ── 사운드폰트 재생(SpessaSynth + GeneralUser GS): 같은 폴더의 vendor·sounds 파일이 있을 때(GitHub 데모)만.
      곡을 MIDI로 바꿔 시퀀서로 튼다. 받을 수 없으면(대화창 미리보기 등) 아래 샘플·신스 경로로 넘어간다. */
-  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8', piano: './sounds/piano.sf3?v=1.9', orch: './sounds/orchestra.sf3?v=1.18', gugak: './sounds/gugak.sf3?v=1.34',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
+  const SF = { lib: './vendor/spessasynth/spessasynth.js', worklet: './vendor/spessasynth/spessasynth_processor.min.js', bank: './sounds/songsketch-gu.sf2?v=1.8', piano: './sounds/piano.sf3?v=1.9', orch: './sounds/orchestra.sf3?v=1.18', gugak: './sounds/gugak.sf3?v=1.36',   /* 사운드폰트를 바꾸면 v를 올려 브라우저 캐시를 피한다 */ ready: null, synth: null, seq: null, playing: false };
   const CH = { melody: 0, keys: 1, pad: 2, bass: 3, counter: 4, drums: 9 };
   function loadSF() {
     if (SF.ready) return SF.ready;
@@ -121,7 +121,7 @@ const Playback = (() => {
   const ORCH = new Set([40, 41, 42, 43, 44, 46, 47, 48, 49, 56, 57, 58, 60, 61]);
   /* 국악 음원(v1.34, 국립국악원 단음 음원 — 공공누리 1유형): 국악기·장단을 쓰는 곡에서만 */
   const GUGAK = new Set([15, 20, 68, 107, 110, 111]);
-  const needsGugak = s => { if (typeof SongSketch === 'undefined' || !SongSketch.programsOf || !s) return false; const P = SongSketch.programsOf(s); return P.drumKit === 49 || P.programs.some(p => GUGAK.has(p)); };
+  const needsGugak = s => { if (typeof SongSketch === 'undefined' || !SongSketch.programsOf || !s) return false; const P = SongSketch.programsOf(s); return P.drumKit === 49 || P.drumKit === 50 || P.programs.some(p => GUGAK.has(p)); };
   const needsOrch = s => { if (typeof SongSketch === 'undefined' || !SongSketch.programsOf || !s) return false; const P = SongSketch.programsOf(s); return P.drumKit === 48 || P.programs.some(p => ORCH.has(p)); };
   const getBuf = u => fetch(new URL(u, document.baseURI).href).then(r => { if (!r.ok) throw new Error('sound bank ' + r.status); return r.arrayBuffer(); });
   const bankOrder = () => { SF.synth.soundBankManager.priorityOrder = [].concat(SF.hasGugak ? ['gugak'] : [], SF.hasOrch ? ['orch'] : [], SF.hasPiano ? ['piano'] : [], ['main']); };
@@ -205,6 +205,7 @@ const Playback = (() => {
     else { const dr = inst === 'drone', lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(dr ? 400 : 900, t); lp.frequency.exponentialRampToValueAtTime(dr ? 300 : 420, t + .3); lp.connect(g); osc('sine', fr, t, end + .5, lp); const s2 = ctx.createGain(); s2.gain.value = .35; s2.connect(lp); osc('sawtooth', fr, t, end + .5, s2); dr ? env(g, t, .8, vel * .6, .5, .9, end, 1.2) : env(g, t, .005, vel * .75, .3, .6, end, .08); }
   }
   function drum(dest, t, n, vel) {
+    { const m = /^(?:[kj][12]|b|z)([A-Zkt])2?$/.exec(n); if (m && n !== 'kick') n = { G: 'ohat', J: 'hat', M: 'hat', D: 'tomL', k: 'tomM', t: 'snare', B: 'kick', W: 'tomL', X: 'kick', Z: 'crash' }[m[1]]; }   /* 사물놀이 킷 → 신스 드럼 */
     n = { bdrum: 'kick', timpL: 'tomL', timpH: 'tomM', susc: 'crash', swell: 'crash' }[n] || n;   /* 오케스트라 킷 이름 → 신스 드럼 */
     const g = ctx.createGain(); g.connect(dest);
     const noise = (hp, bp, dec, amp) => { const s = ctx.createBufferSource(); s.buffer = noiseBuf; const fl = ctx.createBiquadFilter(); fl.type = bp ? 'bandpass' : 'highpass'; fl.frequency.value = bp || hp; const gg = ctx.createGain(); gg.gain.setValueAtTime(amp * vel, t); gg.gain.exponentialRampToValueAtTime(.0001, t + dec); s.connect(fl); fl.connect(gg); gg.connect(g); s.start(t); s.stop(t + dec + .05); };
@@ -235,7 +236,7 @@ const Playback = (() => {
     events = [];
     for (const k of ['melody', 'counter', 'keys', 'pad', 'bass', 'drums']) for (const e of (song.tracks[k] || [])) {
       if (k === 'drums') { events.push({ k, t: e.t, n: e.n, v: e.v }); continue; }
-      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: e.t + (song.swing && e.t % 4 === 2 ? song.swing * (song.trip ? 2 / 3 : 0.67) : 0), d: e.d, p, v: e.v, strings: e.inst === 'strings' && !song.inst });
+      for (const p of (e.chord || [e.p])) if (p !== null && p !== undefined) events.push({ k, t: song.pan ? SongSketch.swingAt(song, e.t, k === 'drums') : e.t + (song.swing && e.t % 4 === 2 ? song.swing * (song.trip ? 2 / 3 : 0.67) : 0), d: e.d, p, v: e.v, strings: e.inst === 'strings' && !song.inst });
     }
     events.sort((a, b) => a.t - b.t);
   }

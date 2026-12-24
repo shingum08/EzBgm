@@ -19,7 +19,7 @@ vendor/score/            PDF 악보 모듈(OpenSheetMusicDisplay BSD-3-Clause + 
 vendor/export/           내보내기 모듈(spessasynth_core 오프라인 렌더 + lamejs MP3, LGPL-3.0) — tools/export/build_export.sh 산출물, MP3 받기 때만 불러옴
 sounds/                  songsketch-gu.sf2 (GeneralUser GS에서 쓰는 프리셋만 추린 사본) · piano.sf3 + piano/*.mp3 (Salamander Grand Piano, tools/build_piano.py 산출물) + 라이선스
                          · orchestra.sf3 (VSCO 2 CE + VCSL, CC0 — 현악·금관·팀파니·하프·오케스트라 킷, tools/build_orchestra.py 산출물, 쓰는 곡에서만 받음)
-                         · gugak.sf3 (국립국악원 단음 음원, 공공누리 1유형 — 가야금·태평소·대피리·아쟁·생황·양금·국악 킷 49번, tools/build_gugak.py 산출물, 쓰는 곡에서만 받음)
+                         · gugak.sf3 (국립국악원 단음 음원, 공공누리 1유형 — 가야금·태평소·대피리·아쟁·생황·양금·국악 킷 49번·사물놀이 킷 50번, tools/build_gugak.py 산출물, 쓰는 곡에서만 받음)
 index.html               빌드 결과물 — 커밋하지만 손으로 편집하지 않는다
                          배포(gh-pages)에는 index.html + vendor/ + sounds/를 함께 올린다. 대화창 아티팩트는 index.html + sounds/piano/*.mp3 + vendor/export/ + vendor/score/ + vendor/spessasynth/(내 사운드폰트 재생용)(.sf2·.sf3는 아티팩트가 서빙하지 않아 샘플·신스로 재생·MP3 렌더)
 ```
@@ -27,7 +27,7 @@ index.html               빌드 결과물 — 커밋하지만 손으로 편집�
 **설계 원칙 (깨면 안 됨):**
 1. **엔진/프레젠테이션 분리** — `songsketch.js`는 DOM·AudioContext 없이 Node에서 돌아야 한다.
 2. **시드 재현** — 모든 무작위는 `mulberry32`. `Math.random()` 금지(UI의 새 시드 뽑기는 예외). 단계별 시드 `seed`(형식·조·템포) · `harmSeed`(코드) · `melSeed`(멜로디)를 유지한다.
-   v1.32부터 새 곡에는 규칙 판 `ev`(지금 2: 1 = 부속7 틀, 2 = 간주 솔로·듀엣)가 붙는다. 같은 시드의 결과를 바꾸는 규칙은 `opts.ev`가 새 판 이상일 때만 켜고 UI의 `EV`를 올린다 — 저장한 곡·피드백 레시피가 바뀌지 않게(test.js가 레시피 재현을 검사).
+   v1.32부터 새 곡에는 규칙 판 `ev`(지금 3: 1 = 부속7 틀, 2 = 간주 솔로·듀엣, 3 = 별달거리의 사물놀이 판)가 붙는다. 같은 시드의 결과를 바꾸는 규칙은 `opts.ev`가 새 판 이상일 때만 켜고 UI의 `EV`를 올린다 — 저장한 곡·피드백 레시피가 바뀌지 않게(test.js가 레시피 재현을 검사).
 3. **시간 단위** — 16분음표, 마디 = 16, 4/4. 트랙 이벤트 `{t,d,p|chord,v}`, 드럼 `{t,d,n,v}`.
 4. **실측 근거** — 멜로디·코드·형식 규칙을 바꾸면 `docs/GRAMMAR.md`의 근거 수치와 `node tools/test.js`의 실측 비교를 함께 갱신한다. 규칙으로 정한 부분(편곡·장르 변형)은 "규칙"이라고 적는다.
 5. **법적 선** — 원곡 음표열(멜로디)은 저장소·앱에 넣지 않는다. 통계(분포)만. 예외(v1.21, 저장소 주인 결정 2026-12-15): 사용자가 지정한 레퍼런스 카테고리(style.json `copy`)는 원곡 **코드 진행**을 섹션 역할별로 그대로 넣는다(`ref_songs`, 곡 이름 없이 번호만). kr·jp 통계는 CC BY-NC 4.0 자료 출처다. 상업용 경로는 `ref: 'mit'`(중국 POP909 MIT + 퍼블릭 도메인 pd)로 항상 남겨 둔다. pd에는 저작자 모두 1962년 이전 사망(한국 기준 보호기간 만료)이거나 전래곡인 곡만 넣는다.

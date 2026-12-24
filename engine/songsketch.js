@@ -97,7 +97,7 @@ const SongSketch = (() => {
     gayageum: [107, 'nylon', 'pluck'], taepyeongso: [111, 'alto', 'square'], ajaeng: [110, 'cello', 'strings'], saenghwang: [20, 'clarinet', 'square'], yanggeum: [15, 'harp', 'pluck'], piri: [68, 'clarinet', 'square']
   };
   /* 카테고리 묶음(앱의 고르기 화면) */
-  const GROUPS = { pop: '대중가요', game: '게임', media: '영상·미디어', mood: '무드·힐링', saguk: '국악·사극' };
+  const GROUPS = { pop: '대중가요', game: '게임', media: '영상·미디어', mood: '무드·힐링', saguk: '국악·사극', samul: '사물놀이' };
   const GENRES = {
     ballad:  { group: 'pop', ex: '비 오는 밤에 듣는 애절한 발라드, 마지막 후렴에서 전조', name: '발라드', tempo: [62, 78], minor: 0.55, harm: 'asis', rhyT: 'slow', drums: 'ballad', bass: 'ballad', comp: 'arp', pad: 'strings', lead: 'piano', keyChange: 0.5, sparse: 0.05, center: 67 },
     pop:     { group: 'pop', ex: '산뜻하고 밝은 미디엄 팝, 풀버전', name: '미디엄 팝', tempo: [90, 112], minor: 0.35, harm: 'asis', rhyT: 'mid', drums: 'pop', bass: 'pop', comp: 'piano8', pad: 'pad', lead: 'pluck', keyChange: 0.25, sparse: 0, center: 69 },
@@ -136,7 +136,12 @@ const SongSketch = (() => {
     sagukepic: { group: 'saguk', ex: '비장한 대하사극 테마, 아쟁과 큰북', name: '사극 · 비장', tempo: [70, 88], minor: 1, harm: 'dark', rhyT: 'slow', drums: 'jangdan', jang: ['jinyang'], penta: true, keys: [0, 10, 2, 5], bass: 'sub', comp: 'guk', pad: 'strings', lead: 'ajaeng', counter: 'horn', inst: { melody: 'ajaeng', keys: 'spic', pad: 'strings', bass: 'strings', counter: 'horn' }, keyChange: 0, sparse: 0.05, center: 61, reverb: .42 },
     saguklyric: { group: 'saguk', ex: '잔잔한 사극 서정 테마, 가야금', name: '사극 · 서정', tempo: [66, 84], minor: 0.7, harm: 'emo', rhyT: 'slow', drums: 'jangdan', jang: ['gutgeori'], penta: true, keys: [0, 5, 7, 10], bass: 'jang', comp: 'guk', pad: 'slowPad', lead: 'gayageum', counter: 'ajaeng', inst: { melody: 'gayageum', keys: 'harp', pad: 'strings', bass: 'cello', counter: 'ajaeng' }, keyChange: 0, sparse: 0.08, center: 65, reverb: .4 },
     sagukwin: { group: 'saguk', ex: '사극 승리 장면, 태평소와 꽹과리', name: '사극 · 승리', tempo: [124, 144], minor: 0, harm: 'fanfare', rhyT: 'mid', drums: 'jangdan', jang: ['hwimori', 'jajin'], penta: true, keys: [3, 1, 5], bass: 'jang', comp: 'brassStab', pad: 'strings', lead: 'taepyeongso', counter: 'gayageum', inst: { melody: 'taepyeongso', keys: 'brass', pad: 'strings', bass: 'tuba', counter: 'gayageum' }, keyChange: 0, sparse: 0, center: 74, form: 'jingle', reverb: .28 },
-    samul:    { group: 'saguk', ex: '사물놀이 별달거리, 신나는 휘모리', name: '사물놀이 · 별달거리', tempo: [122, 138], minor: 1, harm: 'dark', rhyT: 'mid', drums: 'jangdan', jang: ['byeol'], penta: true, keys: [3, 1, 5], bass: 'jang', comp: 'guk', pad: 'strings', lead: 'taepyeongso', counter: 'ajaeng', inst: { melody: 'taepyeongso', keys: 'gayageum', pad: 'strings', bass: 'fbass', counter: 'ajaeng' }, keyChange: 0, sparse: 0, center: 74, reverb: .26 }
+    /* 사물놀이(v1.36, 규칙 — GRAMMAR §30): 꽹과리 둘·장구 둘·북·징이 주인공. 구간마다 장단이 바뀌는 '판'(PANS), 선율 악기는 곁들인다 */
+    samulperc: { group: 'samul', minor: 1, harm: 'dark', rhyT: 'mid', drums: 'samul', penta: true, keys: [3, 1, 5], lead: 'taepyeongso', keyChange: 0, sparse: 0, center: 74, ex: '사물놀이 타악만, 꽹과리와 장구', name: '사물놀이 · 타악만', tempo: [124, 138], pan: 'perc', percOnly: true, bass: 'jang', comp: 'guk', pad: 'strings', inst: { melody: 'taepyeongso', keys: 'gayageum', pad: 'strings', bass: 'fbass' }, reverb: .24 },
+    samultae: { group: 'samul', minor: 1, harm: 'dark', rhyT: 'mid', drums: 'samul', penta: true, keys: [3, 1, 5], lead: 'taepyeongso', keyChange: 0, sparse: 0, center: 74, ex: '태평소와 사물놀이', name: '사물놀이 · 태평소', tempo: [122, 136], pan: 'mel', bare: true, bass: 'jang', comp: 'guk', pad: 'strings', inst: { melody: 'taepyeongso', keys: 'gayageum', pad: 'strings', bass: 'fbass' }, reverb: .26 },
+    samulmix: { group: 'samul', minor: 1, harm: 'dark', rhyT: 'mid', drums: 'samul', penta: true, keys: [3, 1, 5], lead: 'taepyeongso', keyChange: 0, sparse: 0, center: 74, ex: '사물놀이와 국악 합주', name: '사물놀이 · 국악 합주', tempo: [120, 134], pan: 'mel', bass: 'jang', comp: 'guk', pad: 'strings', counter: 'ajaeng', inst: { melody: 'taepyeongso', keys: 'gayageum', pad: 'strings', bass: 'fbass', counter: 'ajaeng' }, reverb: .28 },
+    samul:    { group: 'samul', ex: '사물놀이 별달거리, 신나는 휘모리', name: '사물놀이 · 별달거리', tempo: [122, 138], minor: 1, harm: 'dark', rhyT: 'mid', drums: 'jangdan', jang: ['byeol'], pan: 'byeol', panEv: 3, penta: true, keys: [3, 1, 5], bass: 'jang', comp: 'guk', pad: 'strings', lead: 'taepyeongso', counter: 'ajaeng', inst: { melody: 'taepyeongso', keys: 'gayageum', pad: 'strings', bass: 'fbass', counter: 'ajaeng' }, keyChange: 0, sparse: 0, center: 74, reverb: .26 },
+    samulwin: { group: 'samul', minor: 0, harm: 'fanfare', rhyT: 'mid', drums: 'samul', penta: true, keys: [3, 1, 5], lead: 'taepyeongso', keyChange: 0, sparse: 0, center: 74, ex: '사물놀이 승리 잔치', name: '사물놀이 · 승리', tempo: [132, 142], pan: 'win', panShort: true, bass: 'jang', comp: 'brassStab', pad: 'strings', counter: 'gayageum', inst: { melody: 'taepyeongso', keys: 'brass', pad: 'strings', bass: 'fbass', counter: 'gayageum' }, reverb: .26 }
   };
   const NOTE_NAMES = ['C', 'C♯', 'D', 'E♭', 'E', 'F', 'F♯', 'G', 'A♭', 'A', 'B♭', 'B'];
   const NOTE_NAMES_FLAT = ['C', 'D♭', 'D', 'E♭', 'E', 'F', 'G♭', 'G', 'A♭', 'A', 'B♭', 'B'];
@@ -226,8 +231,8 @@ const SongSketch = (() => {
       ['newage', ['잔잔']], ['citypop', ['펑키', 'funky', '레트로']], ['pop', ['밴드', 'band']]
     ];
     /* 국악·사극(v1.34): '사극·국악'이 있으면 장면 말로 나눈다 */
-    const sg = has('사물놀이', '별달거리', '풍물', '농악') ? 'samul' : has('사극', '국악', '굿거리', '자진모리', '휘모리') ? (has('승리', '승전', '개선', '축하', '팡파르') ? 'sagukwin' : has('전투', '전쟁', '추격', '출정', '행군', '행진', '휘모리', '자진모리', '긴박') ? 'sagukwar' : has('비장', '웅장', '대하', '긴장', '전야', '무거운', '슬픔') ? 'sagukepic' : 'saguklyric') : null;
-    if (has('휘모리')) o.jang = 'hwimori'; else if (has('자진모리')) o.jang = 'jajin'; else if (has('굿거리')) o.jang = 'gutgeori';
+    const sg = has('사물놀이', '별달거리', '풍물', '농악', '판굿') ? (has('승리', '승전', '잔치', '축하') ? 'samulwin' : has('별달거리') ? 'samul' : has('타악', '리듬만', '타악기만', '사물만') ? 'samulperc' : has('합주', '가야금', '아쟁', '생황', '양금', '현악') ? 'samulmix' : 'samultae') : has('사극', '국악', '굿거리', '자진모리', '휘모리', '칠채', '세마치', '엇모리', '동살풀이', '다드래기', '짝쇠') ? (has('승리', '승전', '개선', '축하', '팡파르') ? 'sagukwin' : has('전투', '전쟁', '추격', '출정', '행군', '행진', '휘모리', '자진모리', '긴박') ? 'sagukwar' : has('비장', '웅장', '대하', '긴장', '전야', '무거운', '슬픔') ? 'sagukepic' : 'saguklyric') : null;
+    if (has('휘모리')) o.jang = 'hwimori'; else if (has('자진모리')) o.jang = 'jajin'; else if (has('굿거리')) o.jang = 'gutgeori'; else if (has('칠채')) o.jang = 'chilchae'; else if (has('세마치')) o.jang = 'semachi'; else if (has('엇모리')) o.jang = 'eotmori'; else if (has('동살풀이')) o.jang = 'dongsal'; else if (has('다드래기')) o.jang = 'dadeu'; else if (has('짝쇠')) o.jang = 'jjaksoe';
     const g = sg || firstHit(NAMES) || firstHit(MOODS) || (o.dreamy ? 'ambient' : null);
     if (g) o.genre = g;
     if (has('미디움', '미디엄', 'medium', '미드템포', 'mid tempo', 'midtempo')) o.tempoBias = 0;
@@ -269,6 +274,32 @@ const SongSketch = (() => {
 
   /* ── 형식 계획 ── */
   const snapBars = n => n <= 2 ? 2 : n <= 5 ? 4 : n <= 12 ? 8 : 16;
+  /* 사물놀이 장단(v1.36). grid: 멜로디가 놓이는 칸 — 3분박(3)·느린 3분박(6: 굿거리, 한 장단이 2마디)·2분박(2)·선율 없음(0) */
+  const JANG = { gutgeori: ['굿거리', 6, 0.56], semachi: ['세마치', 0, 0.62], dongsal: ['동살풀이', 2, 0.68], jajin: ['자진모리', 3, 0.74], chilchae: ['칠채', 0, 0.82], eotmori: ['엇모리', 0, 0.72], hwimori: ['휘모리', 2, 0.92], byeol: ['별달거리', 2, 0.84], jjaksoe: ['짝쇠', 0, 0.86], dadeu: ['다드래기', 0, 0.96], maejeum: ['맺음', 0, 0.9] };
+  /* 판 짜기(규칙): '장단 마디수 역할'. v 벌스(선율) · c 후렴(선율) · - 사물만. 칠채는 36소박 = 3마디, 세마치 9소박 × 4 = 3마디, 엇모리 10소박 × 6 = 5마디라 그 배수로 둔다 */
+  const PANS = {
+    mel: ['gutgeori8v jajin8v chilchae6- hwimori8c byeol8v jjaksoe4- hwimori8c dadeu4- maejeum2o', 'jajin8v dongsal8v semachi6- hwimori8c chilchae6- byeol8v hwimori8c dadeu4- maejeum2o', 'dongsal8v byeol8v jjaksoe4- hwimori8c gutgeori8v chilchae6- jajin8v hwimori8c dadeu4- maejeum2o', 'jajin8v chilchae6- byeol8v hwimori8c eotmori5- dongsal8v jjaksoe4- hwimori8c dadeu4- maejeum2o'],
+    perc: ['gutgeori8- jajin8- chilchae6- dongsal4- hwimori8- jjaksoe4- byeol8- hwimori4- dadeu4- maejeum2o', 'jajin8- semachi6- chilchae6- hwimori8- byeol4- jjaksoe4- hwimori8- dadeu4- maejeum2o', 'dongsal8- eotmori5- jajin8- chilchae6- hwimori8- byeol8- jjaksoe4- dadeu4- maejeum2o', 'gutgeori4- semachi6- jajin8- eotmori5- dongsal8- hwimori8- jjaksoe4- byeol4- dadeu4- maejeum2o'],
+    byeol: ['gutgeori4v byeol8v hwimori8c jjaksoe4- byeol8v chilchae6- hwimori8c dadeu4- maejeum2o', 'jajin8v byeol8v hwimori8c chilchae6- byeol8v jjaksoe4- hwimori8c dadeu4- maejeum2o'],
+    win: ['jajin8v byeol4v hwimori8c jjaksoe4- hwimori8c dadeu4- maejeum2o', 'dongsal8v hwimori8c byeol4v jajin8v hwimori8c dadeu4- maejeum2o'] };
+  const PANS_S = {
+    mel: ['jajin8v hwimori8c dadeu2- maejeum2o', 'dongsal4v byeol4v hwimori8c dadeu2- maejeum2o', 'gutgeori4v jajin4v hwimori8c dadeu2- maejeum2o'],
+    perc: ['jajin4- chilchae3- hwimori4- jjaksoe4- dadeu2- maejeum2o', 'dongsal4- byeol4- hwimori4- dadeu2- maejeum2o', 'semachi3- jajin4- hwimori4- jjaksoe4- dadeu2- maejeum2o'],
+    byeol: ['byeol8v hwimori8c dadeu2- maejeum2o', 'jajin4v byeol8v hwimori8c dadeu2- maejeum2o'],
+    win: ['hwimori4c dadeu2- maejeum2o', 'jajin4c dadeu2- maejeum2o', 'byeol2- hwimori4c dadeu1- maejeum2o'] };
+  function planPan(seed, G, o) {
+    const short = o.length === 'short' || (G.panShort && o.length !== 'full'), all = (short ? PANS_S : PANS)[G.pan], r = mulberry32(seed ^ 0x3b9aca07);
+    const want = JANG[o.jang] ? all.filter(p => p.includes(o.jang)) : [], pool = want.length ? want : all;
+    let str = pool[Math.floor(r() * pool.length)];
+    if (JANG[o.jang] && !want.length && o.jang !== 'maejeum') { const ir = { chilchae: short ? 3 : 6, semachi: short ? 3 : 6, eotmori: 5 }[o.jang];   /* 판에 없는 장단을 부탁하면: 혼소박은 휘모리 앞에 사물 구간으로 끼우고, 나머지는 첫 구간을 바꾼다 */
+      if (ir) { const a = str.split(' '), k = a.findIndex(x => /^hwimori/.test(x)); a.splice(k < 0 ? 1 : k, 0, o.jang + ir + '-'); str = a.join(' '); } else str = str.replace(/^[a-z]+/, o.jang); }
+    const LET = {}, role = { v: 'verse', c: 'chorus', '-': 'inst', o: 'outro' }; let b0 = 0;
+    const secs = str.split(' ').map(x => { const [, jang, n, k] = x.match(/^([a-z]+)(\d+)(.)$/), key = jang + n + k;
+      const L = k === 'o' ? 'o' : k === 'c' || (G.percOnly && jang === 'hwimori' && +n === 8) ? 'B' : LET[key] || (LET[key] = 'ACDEFGHIJKLM'[Object.keys(LET).length]);
+      const s = { L, n: +n, role: G.percOnly && k === '-' ? (jang === 'hwimori' ? 'chorus' : 'verse') : role[k], jang, energy: JANG[jang][2], label: JANG[jang][0], b0, occ: 0 }; b0 += s.n; return s; });
+    return { template: str, secs, bars: b0 };
+  }
+
   function planForm(r, opt) {
     const st = S();
     /* 형식 템플릿: [문자, 마디 수, 역할] 열. 역할은 분석 때 정했다(벌스 전에 후렴이 오면 프리코러스, 아니면 브리지).
@@ -1238,6 +1269,53 @@ const SongSketch = (() => {
   };
   /* 곡 시작 편성(v1.23, 규칙): 첫 섹션 앞 2~4마디를 곡마다 다르게 — 그대로 / 길게 끄는 화음으로 / 베이스 늦게 / 박자 첫머리만 */
   const OPENINGS = [['full', 0.35], ['soft', 0.25], ['lateBass', 0.2], ['thin', 0.2]];
+  /* ── 사물놀이(v1.36, 규칙 — GRAMMAR §30): 치는 사람 여섯. 무늬 글자 — 꽹과리 G 갱(울림) J 반막음 M 막음 / 장구 D 덩 t 덕 k 쿵 / 북 B, 소문자·q·h는 여리게.
+     무늬는 널리 쓰이는 장단 기본형에서 새로 엮었다(특정 연주·채보를 옮기지 않음). 칸 수 = 글자 수, u = 한 칸의 16분 길이 ── */
+  const SP = {
+    gutgeori: { u: 4 / 3, bars: 2, v: [{ k1: 'G.....J..g..G.....J..g.j', j1: 'D...t.k..qqqk...t.k..qqq', j2: 'D.....h.....k.....h...q.', b: 'B.....b.....B.....b.....' }, { k1: 'G...g.J..g..G..g..J.gg.j', k2: 'g.....j.....g.....j.....', j1: 'D...t.k.qqqqk..qt.k.qqqq', j2: 'D..q..h...q.k..q..h..qq.', b: 'B.....b...b.B.....b.b...' }] },
+    semachi: { u: 4 / 3, unit: 9, v: [{ k1: 'G..G.jG.j', k2: 'g..j..g..', j1: 'D..D.tk.t', j2: 'D..k.qh.q', b: 'B..B..b..' }, { k1: 'G.jGjgG.J', k2: 'G..G.jG.j', j1: 'D.qDqtk.t', j2: 'D..Dqtk.t', b: 'B..B..B.b' }] },
+    dongsal: { u: 1, v: [{ k1: 'G..gG.J.G.J.G.j.', k2: 'g...j...g...j...', j1: 'D..tD.t.k.t.k.q.', j2: 'D...k.q.k...k.q.', b: 'B...B...b...B...' }, { k1: 'G..GG.J.G.JgG.J.', k2: 'G..gG.j.G.j.G.jg', j1: 'D..tD.tqk.tqk.tq', j2: 'D..tD.t.k.t.k.t.', b: 'B..bB...B...B.b.' }] },
+    jajin: { u: 4 / 3, v: [{ k1: 'G..G..G.jG..', k2: 'g..j..g.jj..', j1: 'D..D..k.tk..', j2: 'D.qD.qk.tk.q', b: 'B..B..B..B..' }, { k1: 'G.jG.jG.jG.j', k2: 'G..j.gG..j.g', j1: 'D.tk.tk.tk.t', j2: 'D..k.qk.tk..', b: 'B..b.bB..b..' }, { k1: 'G.jGjgG.jG..', k2: 'J.gJ.gJ.gG..', j1: 'D.tktqk.tk..', j2: 'D.tk.tkqtk..', b: 'B..B..B.bB..' }, { k1: 'GjgGjgG.JG.J', k2: 'G..G..GjgG..', j1: 'DqtkqtkqtDqt', j2: 'D.tD.tk.tD..', b: 'B.bB.bB.bB..' }] },
+    /* 칠채 = 3·2 3·2 3·3 3·2 3·2 2·3 3·2 (36소박, 징 일곱 점) */
+    chilchae: { u: 4 / 3, unit: 36, z: [0, 5, 10, 16, 21, 26, 31], g: [3, 2, 3, 2, 3, 3, 3, 2, 3, 2, 2, 3, 3, 2], v: [{ k1: { 3: 'G.j', 2: 'G.' }, k2: { 3: 'g..', 2: 'j.' }, j1: { 3: 'D.t', 2: 'k.' }, j2: { 3: 'D.q', 2: 'kq' }, b: { 3: 'B..', 2: 'b.' } }, { k1: { 3: 'Gjg', 2: 'GJ' }, k2: { 3: 'G.j', 2: 'Gj' }, j1: { 3: 'Dqt', 2: 'kt' }, j2: { 3: 'D.t', 2: 'kq' }, b: { 3: 'B..', 2: 'B.' } }] },
+    eotmori: { u: 4 / 3, unit: 10, v: [{ k1: 'G.jG.G.JG.', k2: 'g..j.g.jj.', j1: 'D.tk.k.tk.', j2: 'D.qh.k.tk.', b: 'B..b.B..b.' }, { k1: 'GjgGjG.JGj', k2: 'G.jG.G.JG.', j1: 'Dqtkqk.tkq', j2: 'D.tk.k.tk.', b: 'B..B.B.bB.' }] },
+    hwimori: { u: 1, v: [{ k1: 'G..gJ.G.G.J.G.j.', k2: 'g...j.g.g...j...', j1: 'D.q.t.t.k.t.k.q.', j2: 'D...t.q.k.t.k...', b: 'B.....b.B...B...' }, { k1: 'G.jgG.jgG.jgG.j.', k2: 'J.g.J.g.J.g.G...', j1: 'D.tqk.tqD.tqk.tq', j2: 'D.t.k.tqk.t.k.t.', b: 'B..bB...B..bB...' }, { k1: 'GjgjG.J.GjgjG.J.', k2: 'G...GjgjG...Gjgj', j1: 'DqtqkqtqDqtqkqtq', j2: 'D.tqk.t.D.tqk.t.', b: 'B...B.b.B...B.b.' }, { k1: 'G.J.G.J.GjgjGjgj', k2: 'G.J.G.J.GjgjGjgj', j1: 'D.t.D.t.DqtqDqtq', j2: 'D.t.D.t.DqtqDqtq', b: 'B...B...B.b.B.b.' }] },
+    call: { u: 1, v: [{ k1: '............j.g.', j1: 'D.q.t.q.k.q.t.q.', j2: 'D.......h.......', b: 'b.......b.......' }, { k1: '............GjGj', j1: 'D.q.t.q.k.q.tqtq', j2: 'D.......h...tqtq', b: 'b.......b...B.B.' }] },
+    ans: { u: 1, v: [{ k1: 'G...J.G.J.G.....', k2: 'G...J.G.J.G.....', j1: 'D...t.D.t.D...q.', j2: 'D...t.D.t.D.....', b: 'B...B.B.B.B.....' }, { k1: 'G...J.G.J.G.GjGj', k2: 'G...J.G.J.G.....', j1: 'D...t.D.t.D.tqtq', j2: 'D...t.D.t.D.tqtq', b: 'B...B.B.B.B.B.B.' }] },
+    jjaksoe: { u: 1, v: [{ k1: 'G.jgG.jgG.G.J...', j1: 'h.q.q.q.h.q.q.q.', b: 'b.......b.......' }, { k2: 'G.jgG.jgG.G.J...', j1: 'h.q.q.q.h.q.q.q.', j2: '............t.t.', b: 'b.......b.......' }, { k1: 'GjgjG.J.........', k2: '........GjgjG.J.', j1: 'D.q.q.q.D.q.q.q.', j2: 'D.......D.......', b: 'B.......B.......' }, { k1: 'Gj..Gj..Gj..Gj..', k2: '..Gj..Gj..Gj..Gj', j1: 'D.t.k.t.DqtqDqtq', j2: 'D.t.k.t.DqtqDqtq', b: 'B...B...B.B.B.B.' }] },
+    dadeu: { u: 1, v: [{ k1: 'GjgjGjgjGjgjGjgj', k2: 'GjgjGjgjGjgjGjgj', j1: 'DqtqkqtqDqtqkqtq', j2: 'DqtqkqtqDqtqkqtq', b: 'B.b.B.b.B.b.B.b.' }] },
+    dadeu2: { u: 2 / 3, v: [{ k1: 'GgjggjGgjggjGgjggjGgjggj', k2: 'GgjggjGgjggjGgjggjGgjggj', j1: 'DqtqtqkqtqtqDqtqtqkqtqtq', j2: 'DqtqtqkqtqtqDqtqtqkqtqtq', b: 'B..b..B..b..B..b..B..b..' }] },   /* 한 박 여섯: 빠르기를 바꾸지 않고 몰아붙인다 */
+    maejeum: { u: 1, v: [{ k1: 'G..GJ.G.G.......', k2: 'G..GJ.G.G.......', j1: 'D..Dt.D.D.......', j2: 'D..Dt.D.D.......', b: 'B..BB.B.B.......' }] },
+    fill3: { u: 4 / 3, v: [{ k1: 'G..G..GjgGjg', k2: 'G..G..GjgGjg', j1: 'D..D..DqtDqt', j2: 'D..D..DqtDqt', b: 'B..B..B.bB.b' }] }
+  };
+  const SOFT = { g: 'G', j: 'J', m: 'M', d: 'D', q: 't', h: 'k', b: 'B', w: 'W' };
+  function samulDrums(song) {
+    const out = [], r = mulberry32((song.seed ^ 0x51ed270b ^ Math.imul(song.melSeed ^ song.seed, 0x9e3779b1)) >>> 0), alt = {};   /* '멜로디만 다시'면 치는 순서도 새로 */
+    /* 사람처럼(규칙): 세기 ±7%, 시각 ±0.03칸, 울리는 꽹과리·덕은 소리 둘을 번갈아(같은 소리가 기관총처럼 이어지지 않게) */
+    const hit = (t, w, c, v) => { const c2 = SOFT[c] || c, soft = c !== c2, k = w + c2; let n = k; if (c2 === 'G' || c2 === 't') { alt[k] = !alt[k]; if (!alt[k]) n = k + '2'; }
+      out.push({ t: Math.max(0, t + (r() - 0.5) * 0.06), d: 1, n, v: Math.min(1, v * (soft ? 0.7 : 1) * (0.93 + 0.14 * r())) }); };
+    const lay = (P, v, t0, g, tEnd) => { for (const w in v) { let p = v[w]; if (typeof p !== 'string') p = P.g.map(x => p[x]).join('');
+      for (let i = 0; i < p.length; i++) { const t = t0 + i * P.u; if (p[i] !== '.' && t < tEnd - 0.01) hit(t, w, p[i], g * (i === 0 ? 1 : 0.88)); } } };
+    song.secs.forEach((s, si) => {
+      const T0 = s.b0 * 16, E = (s.b0 + s.n) * 16, J = s.jang, g = 0.6 + 0.36 * s.energy, jing = (t, v) => out.push({ t, d: 1, n: 'zZ', v });
+      const P = SP[J], big = s.energy > 0.7;
+      if (J === 'maejeum') { lay(P, P.v[0], T0, 1, E); jing(T0, 0.8); for (const [w, c] of [['k1', 'G'], ['k2', 'G'], ['j1', 'D'], ['j2', 'D'], ['b', 'B'], ['b', 'X']]) hit(T0 + 16, w, c, 1); jing(T0 + 16, 1); return; }
+      if (P && P.unit) { const len = P.unit * P.u, N = Math.round((E - T0) / len); for (let i = 0; i < N; i++) { const t = T0 + i * len; lay(P, P.v[i === N - 1 || i % 4 === 3 || (N <= 2 && i) ? 1 : 0], t, g, E); if (P.z) P.z.forEach((z, q) => jing(t + z * P.u, q ? 0.42 : 0.72)); else if (i % 2 === 0) jing(t, 0.6); } return; }
+      const off = Math.floor(r() * 4), ORD = J === 'hwimori' ? [0, 1, 2, 1, 1, 2, 1, 3] : [0, 1, 2, 1, 1, 2, 3, 3];
+      for (let k = 0; k < s.n; k++) { const t = T0 + k * 16, last = k === s.n - 1, tl = Math.min(E, t + 16);
+        if (J === 'gutgeori') { if (k % 2 === 0) { jing(t, 0.5); if (k + 1 < s.n) lay(P, P.v[k % 8 >= 4 ? 1 : (k / 2) % 2], t, k < 2 && si === 0 ? g * 0.8 : g, last ? tl : t + (k + 2 === s.n ? 16 : 32)); } if (last) lay(SP.fill3, SP.fill3.v[0], t, g, tl); continue; }
+        if (J === 'byeol') { const q = k % 4, a = s.n < 4 || q >= 2, X = a ? SP.ans : SP.call; if (a) jing(t, 0.85); lay(X, X.v[q % 2], t, a ? 1 : song.percOnly ? 0.95 : 0.74, tl); continue; }
+        if (J === 'jjaksoe') { lay(P, P.v[s.n >= 4 ? Math.min(3, Math.floor(k * 4 / s.n)) : k % 4], t, 0.92, tl); if (k % 2 === 0) jing(t, 0.45); continue; }
+        if (J === 'dadeu') { const X = s.n >= 2 && k >= s.n / 2 ? SP.dadeu2 : P; for (const w in X.v[0]) [...X.v[0][w]].forEach((c, i) => { if (c !== '.') hit(t + i * X.u, w, c, 0.62 + 0.38 * (k + i * X.u / 16) / s.n); }); if (k % 2 === 0) jing(t, 0.6); continue; }
+        if (k % 2 === 0) jing(t, k ? 0.66 : 0.85);
+        if (k === 0 && big) hit(t, 'b', 'X', 0.95);
+        const m4 = !song.percOnly && s.n >= 8 && k % 4 === 3 && P.u === 1;   /* 선율이 쉬는 마디: 사물이 "챙 채쟁 채쟁"으로 받는다 */
+        if (last) { const X = P.u === 1 ? SP.ans : SP.fill3; lay(X, X.v[X.v.length - 1], t, 1, tl); } else if (m4) lay(SP.ans, SP.ans.v[0], t, 1, tl);
+        else lay(P, P.v[P.v.length > 2 ? ORD[(k + off) % 8] : Math.floor(k / 2) % 2], t, g, tl); }
+    });
+    return out;
+  }
+
   function arrange(rf, song, G) {
     const T = { melody: [], keys: [], bass: [], pad: [], drums: [] };
     /* 곡마다 무늬 고르기: 벌스·인트로(낮은 에너지)와 후렴(높은 에너지)이 서로 다르게 */
@@ -1254,7 +1332,7 @@ const SongSketch = (() => {
     let prevV = null;
     for (const ch of song.chords) {
       if (ch.sec !== curSec) { curSec = ch.sec; r = rf(curSec); }
-      const s = ch.sec, e = s.energy, kr = song.keyRef + (s.shift || 0);
+      const s = ch.sec, e = s.energy, kr = song.keyRef + (s.shift || 0), Jg = s.jang || song.jang, grid = s.jang ? JANG[s.jang][1] : song.trip ? 3 : 2;
       const v = voiceChord(ch.c, kr, prevV, G.comp === 'lhArp' ? 58 : 62); prevV = v;
       const bass = bassOf(ch.c, kr);
       const T0 = ch.t, D = ch.d;
@@ -1284,9 +1362,10 @@ const SongSketch = (() => {
           /* 사극 받침(규칙): 화음의 3음보다 근음·5도·옥타브를 짚는다. 3분박 장단(자진모리·굿거리)은 한 박을 셋으로, 2분박(휘모리·느린 북)은 8분·16분 오스티나토 */
           const q = Q[ch.c.q] || [0, 4, 7], sl = ch.c.bass !== null && ch.c.bass !== undefined;
           const tn = { R: 12, O: 24, F: sl ? 24 : 12 + (q.includes(7) ? 7 : 6), T: sl ? 24 : 24 + (q[1] || 0) }, hi = e >= 0.7;
-          if (song.trip) { const pat = (G.pad === 'slowPad' ? (hi ? ['RFOFTO', 'ROFTFO'] : ['R-FO-F', 'R-OF-O']) : (hi ? ['RFOFOF', 'ROFOFO'] : ['R-OF-O', 'R-FR-F']))[(oHi + oLo) % 2];
+          if (grid === 6) { for (let k = 0; k < 6; k++) { const c = 'R.OF.O'[k]; if (c !== '.' && k * 8 / 3 < bl - 0.01) T.keys.push({ t: bt + k * 8 / 3, d: Math.min(16 / 3, bl - k * 8 / 3), p: bass + tn[c], v: (k ? 0.4 : 0.52) + 0.1 * e }); } }
+          else if (grid === 3) { const pat = (G.pad === 'slowPad' ? (hi ? ['RFOFTO', 'ROFTFO'] : ['R-FO-F', 'R-OF-O']) : (hi ? ['RFOFOF', 'ROFOFO'] : ['R-OF-O', 'R-FR-F']))[(oHi + oLo) % 2];
             for (let k = 0; k * 4 / 3 < bl - 0.01; k++) { const c = pat[k % 6]; if (c !== '-') T.keys.push({ t: bt + k * 4 / 3, d: Math.min(G.pad === 'slowPad' ? 4 : 4 / 3, bl - k * 4 / 3), p: bass + tn[c], v: (k % 3 === 0 ? 0.52 : 0.38) + 0.12 * e }); } }
-          else { const pat = OSTI[hi ? oHi : oLo], step = song.jang === 'jinyang' ? (hi ? 2 : 4) : hi ? 1 : 2;
+          else { const pat = OSTI[hi ? oHi : oLo], step = Jg === 'jinyang' ? (hi ? 2 : 4) : hi ? 1 : 2;
             for (let k = 0; k < bl; k += step) push(T.keys, bt + k, step, bass + (tn[pat[(k / step) % pat.length]] ?? 12), (k % 4 === 0 ? 0.52 : 0.36) + 0.12 * e); }
         }
         else if (G.comp === 'pizz') {
@@ -1342,7 +1421,7 @@ const SongSketch = (() => {
         else if (G.bass === 'funk') { for (const [t, d, iv] of [[0, 3, 0], [3, 2, 12], [6, 2, 0], [8, 3, 0], [11, 2, 7], [14, 2, 12]]) if (t < bl && (e > 0.5 || t % 8 === 0)) P(t, d, bass + iv, t % 8 === 0 ? 0.66 : 0.5); }
         else if (G.bass === 'offbeat') { for (const t of [2, 6, 10, 14]) if (t < bl) P(t, 2, bass + (t === 6 ? 12 : 0), 0.6); if (e > 0.8) P(0, 1, bass, 0.5); }
         else if (G.bass === 'jang') { /* 장단의 '쿵' 자리에 근음(규칙) */
-          const at = song.jang === 'gutgeori' ? [[0, 4], [4, 4], [8, 4], [12, 4]] : song.jang === 'jajin' ? [[0, 4], [4, 4], [8, 4], [12, 4]] : e >= 0.7 ? [[0, 4], [4, 2], [6, 2], [8, 4], [12, 4]] : [[0, 8], [8, 4], [12, 4]];
+          const at = grid === 6 ? [[0, 8], [8, 8]] : Jg === 'gutgeori' ? [[0, 4], [4, 4], [8, 4], [12, 4]] : Jg === 'jajin' ? [[0, 4], [4, 4], [8, 4], [12, 4]] : e >= 0.7 ? [[0, 4], [4, 2], [6, 2], [8, 4], [12, 4]] : [[0, 8], [8, 4], [12, 4]];
           for (const [i, [t, d]] of at.entries()) if (t < bl && (e >= 0.5 || i % 2 === 0)) P(t, Math.min(e >= 0.5 ? d : 8, bl - t), bass + (i === at.length - 1 && e >= 0.6 && (Q[ch.c.q] || []).includes(7) && (ch.c.bass === null || ch.c.bass === undefined) ? 7 : 0), t === 0 ? 0.66 : 0.54); }
         else if (G.bass === 'drone') P(0, bl, bass - 12, 0.45);
         else if (G.bass === 'octave') { /* 몰아치는 베이스(규칙, v1.19): 곡마다 고른 무늬(BASS_DRIVE) — 낮은 에너지·높은 에너지 따로 */
@@ -1390,6 +1469,8 @@ const SongSketch = (() => {
         else { for (const t of [0, 4, 8, 12]) D(t, 'bdrum', t === 0 ? 0.85 : 0.6); D(14, 'timpH', 0.5); D(15, 'timpL', 0.58); if (k % 4 === 3) D(12, 'susc', 0.4); }
         const nx = song.secs[song.secs.indexOf(s) + 1];
         if (lastBar && nx && nx.role === 'chorus') D(Math.max(0, 16 - Math.round(2.0 / (60 / song.tempo / 4))), 'swell', 0.8);
+      } else if (song.pan) { /* 사물놀이는 구간 단위로 따로 친다(samulDrums) */
+        break;
       } else if (G.drums === 'jangdan') {
         /* 장단(v1.34, 규칙 — GRAMMAR §29). 국악 킷(49): tomL 덩 · snare 덕 · tomM 쿵 · rim 채 굴림 · kick 용고 · timpL 좌고 · bdrum 진고 · ohat 꽹과리 · hat 막은 꽹과리 · crash 징.
            u = 3분박 한 칸(12칸이 한 마디) */
@@ -1465,6 +1546,7 @@ const SongSketch = (() => {
       }
       if (lastBar && s.role !== 'outro' && e > 0.4 && !['heartbeat', 'pulse', 'march', 'anthem', 'jangdan'].includes(G.drums)) for (const t of (G.drums === 'dance' ? [8, 10, 12, 13, 14, 15] : [12, 13, 14, 15])) D(t, 'snare', 0.3 + (t - 8) * 0.05);
     }
+    if (song.pan) T.drums = samulDrums(song);
     T.drums.sort((a, b) => a.t - b.t);
     if (G.bassOct) for (const n of T.bass) n.p += G.bassOct;
     /* 곡 시작 편성(OPENINGS): 첫 섹션 앞 2마디(8마디 이상이면 4마디) */
@@ -1664,6 +1746,19 @@ const SongSketch = (() => {
      테크 58%·칩튠 48%·브이로그 48%·발라드 36%·댄스 34%였다(댄스·칩튠은 음색도 같다).
      섹션에서 멜로디 음의 20% 넘게 덮이면 그 섹션 건반을 한 옥타브 내리고(최저음이 G2 아래로 가면 내리지 않음),
      그래도 멜로디 음 이상인 건반 음은 그 음만 한 옥타브 내린다 */
+  /* 칸 맞추기(v1.36): 구간의 장단이 3분박이면 8분 자리(2칸), 굿거리는 4분 자리(4칸)로 당겨 놓고, 재생 때 뒷자리를 셋째 칸으로 민다(swingAt) */
+  function snapPan(song, ns) {
+    ns.sort((a, b) => a.t - b.t);
+    for (let i = 0; i < ns.length; i++) { const x = ns[i], g = gridAt(song, x.t), q = g === 6 ? 4 : g === 3 ? 2 : 1, o = x.t % q; if (!o) continue; const pv = ns[i - 1], to = x.t - o;
+      if (!pv || pv.t < to) { if (pv && pv.t + pv.d > to) pv.d = to - pv.t; x.t = to; x.d += o; } else { pv.d = Math.max(pv.d, x.t + x.d - pv.t); ns.splice(i--, 1); } }
+  }
+  const secAt = (song, t) => song.secs.find(s => t >= s.b0 * 16 && t < (s.b0 + s.n) * 16) || song.secs[song.secs.length - 1];
+  const gridAt = (song, t) => { const s = secAt(song, t); return s && s.jang ? JANG[s.jang][1] : 2; };
+  /* 그 자리의 재생 시각(16분). 재생기와 MIDI가 같이 쓴다 */
+  function swingAt(song, t, drums) {
+    if (song.pan) { if (drums) return t; const g = gridAt(song, t - 0.001 < 0 ? 0 : t); return g === 3 && t % 4 === 2 ? t + 2 / 3 : g === 6 && t % 8 === 4 ? t + 4 / 3 : t; }
+    return t;
+  }
   /* 3분박 장단(v1.34, 규칙): 16분 홀수 자리에서 시작하는 음은 앞 8분 자리로 당기고(비어 있을 때) 아니면 앞 음에 합친다 → 재생 때 8분 뒷박이 셋째 칸으로 간다 */
   function snapTriple(ns) {
     ns.sort((a, b) => a.t - b.t);
@@ -1809,7 +1904,8 @@ const SongSketch = (() => {
     let tempo = opts.tempo || Math.round(tRange[0] + (tRange[1] - tRange[0]) * rTempo);
     if (refSong && !opts.tempo) tempo = Math.round(refSong.tempo - 3 + (tempo - tRange[0]) / Math.max(1, tRange[1] - tRange[0]) * 6);
     if (!opts.tempo && opts.tempoBias) tempo = Math.round(tempo + opts.tempoBias * 10);
-    const form = planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
+    const pan = G.pan && (!G.panEv || (opts.ev || 0) >= G.panEv);   /* 사물놀이 판(v1.36). 별달거리의 옛 레시피(ev < 3)는 옛 형식 그대로 */
+    const form = pan ? planPan(seed, G, opts) : planForm(r, { length: opts.length || 'full', form: G.form, intro: !!opts.intro });   /* 길이 기본은 모두 전체(2절 이상), 짧게는 직접 고를 때만 */
     /* 코드 방식: 옵션·문장 > 카테고리 기본(G.harmony) > 심플 */
     const HM = ['color', 'stats', 'simple', 'simple7'];
     const hm = HM.includes(opts.harmony) ? opts.harmony : (HM.includes(G.harmony) ? G.harmony : 'color');
@@ -1871,7 +1967,7 @@ const SongSketch = (() => {
     const M = makeMelodyModel(G, strict);
     const song = { seed, harmSeed: hs, melSeed: ms, genre, genreName: G.name, mode, tonic, keyRef, tempo, bars: form.bars, secs: form.secs, chords: H.chords, template: form.template, keyChange: shiftUp, ref: refKey, refName: refKey === 'custom' ? '사용자 비중' : REFS[refKey].name, refWeights: CUR.weights, harmSource: H.srcL, style: SI ? { n: SI.n, weight: SI.weight } : null, harmony: opt.harmony, intro: !!opts.intro, copyRef: refSong ? refsC.indexOf(refSong) + 1 : 0 };
     song.inst = G.inst ? Object.assign({}, G.inst) : null; song.swing = G.swing || 0;
-    if (G.jang) { song.jang = ['hwimori', 'jajin', 'gutgeori', 'jinyang', 'byeol'].includes(opts.jang) ? opts.jang : G.jang[Math.floor(mulberry32(seed ^ 0x2545f491)() * G.jang.length)]; song.trip = song.jang === 'jajin' || song.jang === 'gutgeori'; if (song.trip) song.swing = 1; } song.reverb = G.reverb; song.group = G.group;
+    if (G.jang && !pan) { song.jang = ['hwimori', 'jajin', 'gutgeori', 'jinyang', 'byeol'].includes(opts.jang) ? opts.jang : G.jang[Math.floor(mulberry32(seed ^ 0x2545f491)() * G.jang.length)]; song.trip = song.jang === 'jajin' || song.jang === 'gutgeori'; if (song.trip) song.swing = 1; } song.reverb = G.reverb; song.group = G.group;
     song.dreamy = !!opts.dreamy;   /* 몽환: 리버브를 늘리고 I·IV에 add9·M7 색을 더 얹는다(규칙) */
     song.introDrums = opts.introDrums !== undefined ? !!opts.introDrums : !!G.drums;   /* 인트로 드럼: 옵션 > 드럼 있는 장르는 기본 켬 */
     const chordsAt = (sec) => (tl) => { const t = sec.b0 * 16 + tl; for (let i = H.chords.length - 1; i >= 0; i--) if (H.chords[i].t <= t) return H.chords[i].c; return H.chords[0].c; };
@@ -1884,6 +1980,7 @@ const SongSketch = (() => {
       composed[L] = { notes: composeSection(mulberry32(secSeeds[L].m ^ 0x85ebca6b), s, chordsAt(s), M, G, rg, null, keyRef), rg };
     }
     const melody = [];
+    song.pan = !!pan; song.percOnly = !!(pan && G.percOnly);
     for (const s of form.secs) {
       let notes = null;
       if (composed[s.L]) notes = s === firstOf[s.L] ? composed[s.L].notes : varyRepeat(mulberry32(secSeeds[s.L].m ^ Math.imul(form.secs.indexOf(s) + 1, 0x27d4eb2f)), composed[s.L].notes, s, chordsAt(s), M, G, composed[s.L].rg, keyRef);
@@ -1906,22 +2003,35 @@ const SongSketch = (() => {
     song.tracks = arrange(sec => mulberry32(secSeeds[sec.L].h ^ seed ^ Math.imul(form.secs.indexOf(sec) + 1, 0x9e3779b1) ^ 0xc2b2ae35), song, G);
     song.melodyMode = strict ? 'chord' : 'stats';
     if (song.trip) snapTriple(melody);
+    if (pan) {
+      if (G.percOnly) melody.length = 0;
+      snapPan(song, melody);
+      /* 사물이 주인공(규칙): 선율이 있는 구간도 4마디마다 끝 마디는 비워 사물이 받는다 */
+      for (let i = melody.length - 1; i >= 0; i--) { const m = melody[i], s = secAt(song, m.t), k = Math.floor(m.t / 16) - s.b0; if (s.role === 'inst' || s.role === 'outro' || (s.n >= 8 && k % 4 === 3)) melody.splice(i, 1); }
+      for (const m of melody) { const s = secAt(song, m.t), k = Math.floor(m.t / 16) - s.b0; m.sec = form.secs.indexOf(s); const lim = (s.b0 + (s.n >= 8 ? Math.min(s.n, Math.floor(k / 4) * 4 + 3) : s.n)) * 16; m.d = Math.min(m.d, lim - m.t); }
+    }
     /* 별달거리(v1.34, 규칙): 벌스는 4마디마다 앞 2마디만 8분음표로 외치듯 부르고(높이는 만들어 둔 선율을 따라), 뒤 2마디는 사물에게 비운다 */
-    if (song.jang === 'byeol') form.secs.forEach((s, si) => {
-      if (s.role !== 'verse') return; const t0 = s.b0 * 16, src = melody.filter(m => m.sec === si && m.t >= t0); if (!src.length) return;
+    if (!song.percOnly) form.secs.forEach((s, si) => {
+      if ((s.jang || song.jang) !== 'byeol' || s.role !== 'verse') return; const t0 = s.b0 * 16, src = melody.filter(m => m.sec === si && m.t >= t0); if (!src.length) return;
       const out = []; for (let k = 0; k < s.n; k += 4) for (let j = 0; j < 2 && k + j < s.n; j++) for (const [t, d] of (j ? [[0, 2], [2, 2], [4, 2], [6, 2], [8, 2], [10, 2], [12, 4]] : [0, 2, 4, 6, 8, 10, 12, 14].map(t => [t, 2]))) {
         const at = t0 + (k + j) * 16 + t, ref = src.filter(m => m.t <= at).pop() || src[0]; out.push({ t: at, d, p: ref.p, v: t % 4 === 0 ? 0.86 : 0.72, sec: si, bar: k + j }); }
       for (let i = melody.length - 1; i >= 0; i--) if (melody[i].t >= t0 && melody[i].t < t0 + s.n * 16) { if (melody[i].sec === si) melody.splice(i, 1); }
       const nxt = Math.min(...melody.filter(m => m.t >= t0).map(m => m.t), Infinity); melody.push(...out.filter(x => x.t + x.d <= nxt)); melody.sort((a, b) => a.t - b.t); });
     song.fit = strict ? fitMelodyToChords(song, melody) : null;
-    if (strict) song.ending = resolveEnding(mulberry32(ms ^ 0x6a09e667), song, melody, G, keptAt);
+    if (strict && melody.length) song.ending = resolveEnding(mulberry32(ms ^ 0x6a09e667), song, melody, G, keptAt);
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead;
-    const solo = (opts.ev || 0) >= 2 ? makeInterlude(song, form, composed, melody, chordsAt, M, G, regs, keyRef, opts) : [];
+    const solo = (opts.ev || 0) >= 2 && !pan ? makeInterlude(song, form, composed, melody, chordsAt, M, G, regs, keyRef, opts) : [];
     song.tracks.melody = melody;
     song.clear = clearMelody(song, solo.length ? melody.concat(solo) : melody);
-    song.tracks.counter = G.counter ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
+    if (pan) {
+      if (G.percOnly || G.bare) { song.tracks.keys = []; song.tracks.bass = []; song.tracks.pad = []; }
+      else for (const k of ['keys', 'bass', 'pad']) song.tracks[k] = song.tracks[k].filter(n => { const s = secAt(song, n.t); return s.role === 'verse' || s.role === 'chorus' || (k !== 'keys' && s.jang === 'maejeum'); });   /* 사물만 치는 구간은 비운다 */
+      if (G.percOnly) for (const c of H.chords) c.c = Object.assign({}, c.c, { nm: c.sec.label });   /* 코드 자리에 장단 이름을 보여 준다 */
+    }
+    song.tracks.counter = G.counter && !(pan && G.bare) ? makeCounter(si => mulberry32(secSeeds[form.secs[si] ? form.secs[si].L : form.secs[0].L].m ^ Math.imul(si + 1, 0x632be5ab) ^ 0x27d4eb2f), song, melody) : [];
     song.counterInst = G.counter || null;
-    if ((opts.ev || 0) >= 2) mixCounter(song, melody, solo, G, opts);
+    if (pan && song.tracks.counter.length) song.tracks.counter = song.tracks.counter.filter(n => ['verse', 'chorus'].includes(secAt(song, n.t).role));
+    if ((opts.ev || 0) >= 2 && !song.percOnly) mixCounter(song, melody, solo, G, opts);
     song.lead = (opts.lead && LEADS[opts.lead]) ? opts.lead : G.lead; song.leadOverride = !!(opts.lead && LEADS[opts.lead]); song.leadName = song.leadOverride ? LEADS[opts.lead].name : null;
     if (song.leadOverride && song.inst) song.inst.melody = { guitar: 'nylon', egtr: 'odgtr', sax: 'sax' }[song.lead] || song.lead;
     song.padInst = G.pad; song.compInst = G.comp;
@@ -1948,6 +2058,7 @@ const SongSketch = (() => {
   }
   const accTxt = a => a < 0 ? '♭' : a > 0 ? '♯' : '';
   function chordName(c, keyRef) {
+    if (c.nm) return c.nm;   /* 타악만 있는 곡: 장단 이름 */
     const sp = spellChord(c, keyRef);
     return STEP_L[sp.root.step] + accTxt(sp.root.alt) + QSYM[c.q] + (sp.bass ? '/' + STEP_L[sp.bass.step] + accTxt(sp.bass.alt) : '');
   }
@@ -1972,7 +2083,7 @@ const SongSketch = (() => {
     const first = {}; let same = 0, tot = 0;
     for (const s of melSecs) { if (first[s.L] && first[s.L].n === s.n) { for (let k = 0; k < s.n; k++) { tot++; if (sig(first[s.L], k) === sig(s, k)) same++; } } else if (!first[s.L]) first[s.L] = s; }
     out.repeatExact = tot ? same / tot : null;
-    const top = Math.max(...mel.map(m => m.p)); const fTop = mel.find(m => m.p === top);
+    const top = mel.length ? Math.max(...mel.map(m => m.p)) : 0; const fTop = mel.find(m => m.p === top);
     out.topFirstPos = fTop ? fTop.t / (song.bars * 16) : null;
     out.topSections = song.secs.filter(s => inSec(s).some(m => m.p >= top - 1)).length;
     let ivN = 0, ivSemi = 0, ivRep = 0;
@@ -1988,7 +2099,7 @@ const SongSketch = (() => {
 
   /* ── 내보내기: MIDI (SMF 1) ── */
   const GM = { odgtr: 29, egtr: 29, vibes: 11, violin: 40, flute: 73, piano: 0, pluck: 46, square: 80, saw: 81, bell: 14, strings: 48, pad: 89, epiano: 4 };
-  const drumKitOf = song => { const d = GENRES[song.genre] && GENRES[song.genre].drums; return d === 'anthem' ? 48 : d === 'jangdan' ? 49 : null; };   /* 49 = 국악 킷(gugak.sf3) */
+  const drumKitOf = song => { const d = GENRES[song.genre] && GENRES[song.genre].drums; return d === 'anthem' ? 48 : song.pan ? 50 : d === 'jangdan' ? 49 : null; };   /* 49 = 국악 킷, 50 = 사물놀이 킷(둘 다 gugak.sf3) */
   /* 곡이 쓰는 GM 프로그램(재생기가 필요한 사운드폰트만 받게) — toMidi와 같은 규칙 */
   function programsOf(song) {
     const IG = k => song.inst && song.inst[k] && INST[song.inst[k]] ? INST[song.inst[k]][0] : null, T = song.tracks || {};
@@ -2001,15 +2112,16 @@ const SongSketch = (() => {
   function toMidi(song) {
     const PPQ = 480, T16 = PPQ / 4;
     /* 스윙(로파이·붐뱁·메뉴): 8분 뒷박(16분 위치 2)을 swing × 2/3 칸 늦춘다 */
-    const sw = t => t + (song.swing && Math.round(t) % 4 === 2 ? song.swing * (song.trip ? 2 / 3 : 0.67) : 0);
+    const sw = song.pan ? t => swingAt(song, t) : t => t + (song.swing && Math.round(t) % 4 === 2 ? song.swing * (song.trip ? 2 / 3 : 0.67) : 0);
     const vlq = n => { const b = [n & 0x7f]; while ((n >>= 7)) b.unshift((n & 0x7f) | 0x80); return b; };
     const str = s => [...new TextEncoder().encode(s)];
     const track = (name, ch, prog, evs) => {
+      if (song.pan && name === 'Drums') evs = evs.map(e => Object.assign({}, e, { v: Math.pow(e.v, 0.8) }));
       const raw = [], piano = prog === 0 || prog === 1;
       /* 세기 배율(v1.9 믹스): 피아노 반주는 조금 세게(밝은 층), 드럼·베이스도 또렷하게 */
       const dk = { ballad: 1.9, ost: 1.6, light: 1.3, pulse: 1.3, heartbeat: 1.25, march: 1.2, pop: 1.25, citypop: 1.2 }[GENRES[song.genre] && GENRES[song.genre].drums] || 1.05;   /* 원래 약한 드럼 패턴일수록 더 */
-      const vk = name === 'Drums' ? dk : name === 'Bass' ? 1.25 : name === 'Keys' && piano ? 1.1 : name === 'Melody' ? 1.12 : name === 'Counter' && song.counterFront ? 1.08 : 1, soft = song.jang === 'gutgeori', sg = song.jang ? { Melody: soft ? 1.35 : 1.12, Counter: 1.5, Keys: soft ? 0.8 : 1.3, Pad: 1.6, Bass: 0.85, Drums: soft ? 1.35 : 1.1 }[name] || 1 : 1;   /* 사극 곡은 받침 현악·대선율을 더 앞으로 */
-      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round(sw(e.t) * T16), 1, p, Math.round(clamp((e.v || 0.6) * vk * sg, 0.05, 1.15) * 110)]); raw.push([Math.round(sw(e.t + e.d) * T16) - 1, 0, p, 0]); } }
+      const vk = name === 'Drums' ? dk : name === 'Bass' ? 1.25 : name === 'Keys' && piano ? 1.1 : name === 'Melody' ? 1.12 : name === 'Counter' && song.counterFront ? 1.08 : 1, soft = song.jang === 'gutgeori', sg = song.jang ? { Melody: soft ? 1.35 : 1.12, Counter: 1.5, Keys: soft ? 0.8 : 1.3, Pad: 1.6, Bass: 0.85, Drums: soft ? 1.35 : 1.1 }[name] || 1 : song.pan ? { Melody: 1.2, Counter: 1.1, Keys: 0.85, Pad: 1, Bass: 0.6, Drums: 1.05 }[name] || 1 : 1;   /* 사극 곡은 받침 현악·대선율을 더 앞으로 */
+      for (const e of evs) { const ps = e.chord || [e.p]; for (const p of ps) { if (p === null || p === undefined) continue; raw.push([Math.round((name === 'Drums' && song.pan ? e.t : sw(e.t)) * T16), 1, p, Math.round(clamp((e.v || 0.6) * vk * sg, 0.05, 1.15) * 110)]); raw.push([Math.round((name === 'Drums' && song.pan ? e.t + 0.6 : sw(e.t + e.d)) * T16) - 1, 0, p, 0]); } }
       /* 시김새(v1.34, 규칙): 국악기 선율은 긴 음에 농현(흔들기), 가까운 음에서 올라올 때 밀어 올리기(추성), 악구 끝에 흘러내리기(퇴성) — 피치벤드(±2반음) */
       const OR = { 107: [0.32, 5.0], 110: [0.3, 5.4], 111: [0, 0], 20: [0, 0] }[prog];
       if (OR && (name === 'Melody' || name === 'Counter')) { const bend = (t, st) => { const x = clamp(Math.round(8192 + st * 4096), 0, 16383); raw.push([Math.round(t), 0.5, x & 127, x >> 7]); }, tps = PPQ * song.tempo / 60;
@@ -2026,6 +2138,7 @@ const SongSketch = (() => {
       /* 믹스(v1.9): 피아노를 앞으로(피아노 트랙 +), 베이스·드럼 또렷하게, 패드는 뒤로 */
       const VOL = { Melody: 120, Counter: 74, Keys: 96, Pad: 56, Bass: 126, Drums: 122 }, REV = { Melody: 46, Counter: 50, Keys: 36, Pad: 60, Bass: 8, Drums: 20 };
       if (song.counterFront) VOL.Counter = 112;
+      if (song.pan) { VOL.Pad = 80; VOL.Melody = 126; VOL.Drums = 106; REV.Drums = 26; }
       if (song.jang) { VOL.Pad = 92; VOL.Keys = 114; if (!song.duet && song.counterFront) VOL.Counter = 118; }
       const vol = VOL[name] + (piano && (name === 'Keys' || name === 'Melody') ? 12 : 0);
       if (VOL[name] !== undefined) out.push(0, 0xb0 | ch, 7, Math.min(127, vol), 0, 0xb0 | ch, 91, Math.min(127, REV[name] + (song.dreamy ? 40 : 0)));
@@ -2038,7 +2151,9 @@ const SongSketch = (() => {
     const us = Math.round(60000000 / song.tempo);
     const t0 = [0, 0xff, 0x51, 0x03, (us >> 16) & 255, (us >> 8) & 255, us & 255, 0, 0xff, 0x58, 0x04, 4, 2, 24, 8, 0, 0xff, 0x2f, 0];
     const tracks = [[0x4d, 0x54, 0x72, 0x6b, 0, 0, 0, t0.length, ...t0]];
-    const T = song.tracks, DR = { kick: 36, snare: 38, rim: 37, hat: 42, ohat: 46, clap: 39, crash: 49, tomL: 45, tomM: 47, tomH: 50, shaker: 70, tamb: 54, bdrum: 35, timpL: 41, timpH: 43, susc: 51, swell: 52 };
+    const T = song.tracks, DR = { kick: 36, snare: 38, rim: 37, hat: 42, ohat: 46, clap: 39, crash: 49, tomL: 45, tomM: 47, tomH: 50, shaker: 70, tamb: 54, bdrum: 35, timpL: 41, timpH: 43, susc: 51, swell: 52,
+      /* 사물놀이 킷(50): 꽹과리 k1·k2, 장구 j1·j2, 북 b, 징 z */
+      k1G: 46, k1G2: 52, k1J: 44, k1M: 42, k2G: 51, k2G2: 53, k2J: 59, k2M: 80, j1D: 45, j1t: 38, j1t2: 37, j1k: 47, j2D: 48, j2t: 40, j2t2: 39, j2k: 50, bB: 36, bW: 41, bX: 35, zZ: 49 };
     const IG = k => song.inst && song.inst[k] && INST[song.inst[k]] ? INST[song.inst[k]][0] : null;
     tracks.push(track('Melody', 0, (LEADS[song.lead] && song.leadOverride ? LEADS[song.lead].gm : (IG('melody') ?? GM[song.lead])) ?? 0, T.melody));
     tracks.push(track('Keys', 1, IG('keys') ?? (song.compInst === 'epStab' ? 4 : song.compInst === 'gtr' ? 27 : 0), T.keys));
@@ -2109,6 +2224,6 @@ const SongSketch = (() => {
     const all = [...parts, ...central, end], out = new Uint8Array(all.reduce((a, b) => a + b.length, 0)); let p = 0; for (const a of all) { out.set(a, p); p += a.length; } return out;
   }
 
-  return { GENRES, GROUPS, INST, ROLE_LABEL, REFS, LEADS, stats, styleInfo, registerStyles, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, programsOf, mulberry32, chordTones, Q };
+  return { GENRES, GROUPS, INST, ROLE_LABEL, REFS, LEADS, stats, styleInfo, registerStyles, parsePrompt, generate, chordName, keyName, toMidi, toMusicXml, zip, programsOf, swingAt, mulberry32, chordTones, Q };
 })();
 if (typeof module !== 'undefined') module.exports = SongSketch;
